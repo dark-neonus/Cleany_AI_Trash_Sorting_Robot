@@ -1,0 +1,17 @@
+id: p-drinking-plastic-bottle
+class: plastic
+kind: bottle
+name: drinking-plastic-bottle
+design: drinking-plastic-bottle
+copies: 1
+crushed: false
+target: 3
+recorded: 0
+source:
+  photo: recorder
+  session: 20261130T230103281
+  box:
+  - 150.0
+  - 154.0
+  - 294.0
+  - 478.0

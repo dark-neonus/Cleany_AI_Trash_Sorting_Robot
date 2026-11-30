@@ -1,0 +1,17 @@
+id: p-mango-yogurt-smoothie-bottle
+class: plastic
+kind: bottle
+name: mango-yogurt-smoothie-bottle
+design: mango-yogurt-smoothie-bottle
+copies: 1
+crushed: false
+target: 3
+recorded: 6
+source:
+  photo: recorder
+  session: 20261130T230103281
+  box:
+  - 150.0
+  - 158.0
+  - 386.0
+  - 478.0

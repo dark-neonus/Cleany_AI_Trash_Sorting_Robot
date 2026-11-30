@@ -1,0 +1,17 @@
+id: o-my-cool-socks
+class: other
+kind: object
+name: my-cool-socks
+design: my-cool-socks
+copies: 1
+crushed: false
+target: 3
+recorded: 6
+source:
+  photo: recorder
+  session: 20261130T233541799
+  box:
+  - 166.0
+  - 250.0
+  - 434.0
+  - 478.0

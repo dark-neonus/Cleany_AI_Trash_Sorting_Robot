@@ -1,0 +1,17 @@
+id: o-strepsils-intensive
+class: other
+kind: object
+name: strepsils-intensive
+design: strepsils-intensive
+copies: 1
+crushed: false
+target: 3
+recorded: 7
+source:
+  photo: recorder
+  session: 20261130T232815838
+  box:
+  - 270.0
+  - 178.0
+  - 378.0
+  - 366.0

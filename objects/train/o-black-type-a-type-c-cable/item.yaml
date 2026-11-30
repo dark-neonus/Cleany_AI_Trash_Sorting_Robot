@@ -1,0 +1,17 @@
+id: o-black-type-a-type-c-cable
+class: other
+kind: object
+name: black-type-a-type-c-cable
+design: black-type-a-type-c-cable
+copies: 1
+crushed: false
+target: 3
+recorded: 3
+source:
+  photo: recorder
+  session: 20261130T225455660
+  box:
+  - 234.0
+  - 194.0
+  - 450.0
+  - 478.0
