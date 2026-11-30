@@ -183,3 +183,21 @@ def test_a_deleted_object_keeps_its_id_reserved_while_records_carry_it(tmp_path)
     records = [{"time": "T1", "material": "metal", "item": "m-cola", "item_id": "m-cola", "kind": "episode"}]
     assert reg.items == {} and reg.item_counts(records) == {} and check_split(reg, records)[0] == []
     assert reg.add_object("metal", "can", "Cola", "rgb", save, taken={"m-cola"}).id == "m-cola-2"
+
+
+def test_gallery_augmentation_keeps_shape_and_queries_only_original_crops(capsys):
+    pytest.importorskip("cv2")
+    import build_gallery
+    import numpy as np
+    from dino_classifier import Gallery
+
+    crop = np.random.default_rng(1).integers(0, 255, (40, 30, 3), dtype=np.uint8)
+    copy = build_gallery.augment(crop, np.random.default_rng(0))
+    assert copy.shape == crop.shape and copy.dtype == np.uint8 and not np.array_equal(copy, crop)
+
+    # Two items per class; the last entry is an augmented copy of metal/a and must not be queried.
+    emb = np.array([[1, 0], [1, 0], [0, 1], [0, 1], [1, 0]], np.float32)
+    gallery = Gallery(emb, np.array(["metal", "metal", "plastic", "plastic", "metal"]),
+                      np.array(["metal/a", "metal/b", "plastic/c", "plastic/d", "metal/a"]), "test")
+    build_gallery.evaluate(gallery, 1, 0.03, np.array([True] * 4 + [False]), distances=(0.5,))
+    assert "      0.50    100.0%" in capsys.readouterr().out

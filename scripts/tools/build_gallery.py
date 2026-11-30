@@ -1,7 +1,7 @@
 """Build the DINO gallery of the box pipeline's classifier and check it on held-out items.
 
 Usage (through scripts/tools/build_gallery.sh):
-    python build_gallery.py [--yolo-dataset DIR] [--crops DIR] [--output models/dino/gallery.npz]
+    python build_gallery.py [--yolo-dataset DIR] [--crops DIR] [--augment N] [--output models/dino/gallery.npz]
 
 Sources (any mix):
   --yolo-dataset DIR  a YOLO dataset (images/<split>, labels/<split>, dataset.yaml): every
@@ -14,9 +14,17 @@ Sources (any mix):
                       skipped (docs/collection-plan.md); a labelled crop is grouped by its item id.
 
 Evaluation: every group is held out in turn and its crops are classified against the rest, at
-several max_distance values. With --yolo-dataset only, the same cans appear in several
-episodes, so the numbers are optimistic (docs/pipeline-proposal.md); use --crops with item
-names and `other` items from the box for real numbers.
+several max_distance values. Only the original crops are classified; the augmented copies
+(--augment) of the held-out group leave with it, so they never leak into the answer. With
+--yolo-dataset only, the same cans appear in several episodes, so the numbers are optimistic
+(docs/pipeline-proposal.md); use --crops with item names and `other` items from the box for real
+numbers.
+
+Augmentation (--augment N, default 4): N changed copies of every crop also go into the gallery, so a
+new photo of a known item is still close to it: left/right flip, rotation up to 15 degrees, a
+crop shifted and scaled by up to 10%, brightness/contrast 0.75-1.25, saturation 0.7-1.3, slight
+blur. Hue is left alone: unlike the ACT, the classifier may use an item's colour. --augment 0 turns
+it off.
 """
 
 import argparse
@@ -35,6 +43,28 @@ from dino_classifier import Embedder, Gallery, decide  # noqa: E402
 from item_registry import Registry  # noqa: E402
 
 CLASSES = ("metal", "plastic", "other")
+
+
+def augment(crop: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """One randomly changed copy of an RGB crop (the module docstring lists the changes)."""
+    h, w = crop.shape[:2]
+    if rng.random() < 0.5:
+        crop = crop[:, ::-1]
+    scale = rng.uniform(0.9, 1.1)
+    shift = rng.uniform(-0.1, 0.1, size=2) * (w, h)
+    matrix = cv2.getRotationMatrix2D((w / 2, h / 2), rng.uniform(-15, 15), scale)
+    matrix[:, 2] += shift
+    crop = cv2.warpAffine(np.ascontiguousarray(crop), matrix, (w, h), borderMode=cv2.BORDER_REFLECT_101)
+    image = crop.astype(np.float32)
+    mean = image.mean()
+    image = (image - mean) * rng.uniform(0.75, 1.25) + mean  # contrast
+    image *= rng.uniform(0.75, 1.25)  # brightness
+    gray = image.mean(axis=2, keepdims=True)
+    image = gray + (image - gray) * rng.uniform(0.7, 1.3)  # saturation
+    image = np.clip(image, 0, 255).astype(np.uint8)
+    if rng.random() < 0.3:
+        image = cv2.GaussianBlur(image, (3, 3), 0)
+    return image
 
 
 def yolo_crops(root: Path, pad: float):
@@ -75,7 +105,10 @@ def folder_crops(root: Path, registry: Registry | None = None, skipped: list | N
                 yield cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2RGB), cls, f"{cls}/{group}"
 
 
-def evaluate(gallery: Gallery, k: int, margin: float, distances=(0.2, 0.25, 0.3, 0.35, 0.4, 0.5)):
+def evaluate(gallery: Gallery, k: int, margin: float, original: np.ndarray | None = None,
+             distances=(0.2, 0.25, 0.3, 0.35, 0.4, 0.5)):
+    """original: which gallery entries are real crops (the rest are augmented copies, not queried)."""
+    original = np.ones(len(gallery.labels), bool) if original is None else original
     groups = np.unique(gallery.groups)
     print(f"\nHeld-out evaluation: each of {len(groups)} groups against the others (k={k}, min_margin={margin})")
     print(f"{'max_distance':>12}  {'correct':>8}  {'wrong bin':>9}  {'-> other':>8}  {'other kept out':>14}")
@@ -84,7 +117,8 @@ def evaluate(gallery: Gallery, k: int, margin: float, distances=(0.2, 0.25, 0.3,
         for group in groups:
             held = gallery.groups == group
             rest = gallery.subset(~held)
-            for emb, truth in zip(gallery.embeddings[held], gallery.labels[held]):
+            query = held & original
+            for emb, truth in zip(gallery.embeddings[query], gallery.labels[query]):
                 got = decide(emb, rest, k, max_distance, margin).cls
                 if truth == "other":
                     counts["other_total"] += 1
@@ -108,6 +142,8 @@ def main():
     parser.add_argument("--crops", type=Path)
     parser.add_argument("--output", type=Path, default=PROJECT_ROOT / config["gallery"])
     parser.add_argument("--device", default=None)
+    parser.add_argument("--augment", type=int, default=4, help="augmented copies per crop (0: none)")
+    parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--items", type=Path, default=PROJECT_ROOT / "objects",
                         help="object library (or an items.yaml): held-out test items are skipped")
     parser.add_argument("--labels", type=Path, default=PROJECT_ROOT / "config" / "item_labels.yaml")
@@ -131,12 +167,21 @@ def main():
     crops, labels, groups = zip(*samples)
     print(f"{len(crops)} crops: " + ", ".join(f"{c} {n}" for c, n in sorted(Counter(labels).items())))
 
+    original = [True] * len(crops)
+    if args.augment > 0:
+        rng = np.random.default_rng(args.seed)
+        copies = [(augment(c, rng), l, g) for c, l, g in samples for _ in range(args.augment)]
+        crops, labels, groups = crops + tuple(c[0] for c in copies), labels + tuple(c[1] for c in copies), \
+            groups + tuple(c[2] for c in copies)
+        original += [False] * len(copies)
+        print(f"+ {len(copies)} augmented copies ({args.augment} per crop)")
+
     embedder = Embedder(config["backbone"], config.get("fallback_backbone"), device)
     print(f"Backbone: {embedder.backbone}")
     gallery = Gallery(embedder(list(crops)), np.array(labels), np.array(groups), embedder.backbone)
     gallery.save(args.output)
     print(f"Saved {args.output}")
-    evaluate(gallery, config.get("k", 5), config["min_margin"])
+    evaluate(gallery, config.get("k", 5), config["min_margin"], np.array(original))
 
 
 if __name__ == "__main__":
