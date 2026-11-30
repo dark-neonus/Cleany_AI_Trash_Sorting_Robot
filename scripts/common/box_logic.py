@@ -137,7 +137,10 @@ class GraspCheck:
     """Did the grasp succeed? Two conditions, both for hold_s without a break:
 
     * blocked: the measured gripper position stays more than blocked_deg above the commanded one
-      (the fingers were told to close further than they can: something is between them);
+      (the fingers were told to close further than they can: something is between them) while the
+      fingers stand (nearly) still (slower than still_deg_s). The follower's gripper trails a squeeze by ~21
+      degrees while it is still closing (median of the pick episodes, 2026-11-30), so without the
+      stillness an empty squeeze counted as blocked and ended recordings of a regrasp;
     * raised: lift_joint has come back at least lift_deg from the farthest it got from the hover
       pose during this attempt (the item has been lifted, not only grasped).
 
@@ -149,8 +152,10 @@ class GraspCheck:
     lift_joint: str = "shoulder_lift.pos"
     lift_deg: float = 8.0
     hold_s: float = 0.3
+    still_deg_s: float = 25.0  # a soft bottle creeps closed at 10-16 deg/s, a closing gripper ~50
     farthest: float = 0.0
     ok_since: float | None = None
+    last: tuple | None = None  # (time, measured gripper) of the previous step
 
     def blocked(self, measured: dict, commanded: dict) -> bool:
         return measured[GRIPPER] - commanded[GRIPPER] > self.blocked_deg
@@ -160,9 +165,16 @@ class GraspCheck:
         self.farthest = max(self.farthest, away)
         return self.farthest - away >= self.lift_deg
 
+    def still(self, now: float, measured: dict) -> bool:
+        last, self.last = self.last, (now, measured[GRIPPER])
+        if last is None or now <= last[0]:
+            return False
+        return abs(measured[GRIPPER] - last[1]) / (now - last[0]) < self.still_deg_s
+
     def update(self, now: float, measured: dict, commanded: dict) -> bool:
         """Feed one control step; True once both conditions have held for hold_s."""
-        ok = self.raised(measured) and self.blocked(measured, commanded)
+        still = self.still(now, measured)
+        ok = self.raised(measured) and self.blocked(measured, commanded) and still
         if not ok:
             self.ok_since = None
             return False

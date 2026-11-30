@@ -26,7 +26,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import subprocess
 import sys
 import threading
 import time
@@ -39,6 +38,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 from pipeline_support import Display, EventLog, FrameSource, Policy, watch_for_exit  # noqa: E402
 
 sys.path.insert(0, str(PROJECT_ROOT / "scripts" / "common"))
+import camera_reconnect  # noqa: E402
 import estop  # noqa: E402
 from box_logic import GRIPPER, JOINT_KEYS, REQUIRED_POSES, load_poses, load_yaml, yolo_vote  # noqa: E402
 from box_states import BoxPipeline, Clock, DoorSequencer, Hooks, ScriptedGrasper, Stop  # noqa: E402
@@ -71,7 +71,6 @@ class RobotArm:
     """The follower and its cameras. A camera that drops off USB (the front C270 on a hub did, error -71) is
     opened again instead of ending the run; the arm holds its last goal meanwhile."""
 
-    RECONNECT_S = 30
     STEPS_PER_DEGREE = 4096 / 360
 
     def __init__(self, robot, log, profiles: dict | None = None):
@@ -91,42 +90,7 @@ class RobotArm:
         self.current = profile
 
     def observe(self) -> dict:
-        try:
-            return self.robot.get_observation()
-        except RuntimeError:
-            dead = [name for name, cam in self.robot.cameras.items()
-                    if cam.thread is None or not cam.thread.is_alive()]
-            if not dead:
-                raise
-            for name in dead:
-                self.reconnect(name)
-            return self.robot.get_observation()
-
-    def reconnect(self, name: str):
-        cam = self.robot.cameras[name]
-        self.log("camera_lost", camera=name)
-        started = time.monotonic()
-        while True:
-            try:
-                cam.disconnect()
-            except Exception:  # noqa: BLE001  already half gone
-                pass
-            try:
-                if Path(str(cam.config.index_or_path)).exists():
-                    # A replugged camera is back in auto exposure: the fixed settings, as at start (hardware.sh)
-                    subprocess.run(["bash", "-c", 'source scripts/config/hardware.sh && configure_cameras'],
-                                   cwd=PROJECT_ROOT, env={**os.environ, "PROJECT_ROOT": str(PROJECT_ROOT)},
-                                   capture_output=True, timeout=10)
-                    cam.connect()
-                    self.log("camera_reconnected", camera=name, seconds=round(time.monotonic() - started, 1))
-                    return
-            except Exception as error:  # noqa: BLE001
-                last = error
-            else:
-                last = "device not back yet"
-            if time.monotonic() - started > self.RECONNECT_S:
-                raise RuntimeError(f"camera {name} did not come back in {self.RECONNECT_S} s: {last}")
-            time.sleep(1)
+        return camera_reconnect.observe(self.robot, self.log)
 
     def send(self, action: dict):
         self.robot.send_action(action)

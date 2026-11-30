@@ -568,7 +568,8 @@ class PickSession(BoxPipeline):
         self.recording = True
         self.set_phase("RECORDING", "Lower, grasp, lift: it ends by itself once the item is lifted",
                        timeout=e["timeout_s"])
-        check = GraspCheck(self.poses["hover"], g["blocked_deg"], g["lift_joint"], g["lift_deg"], g["hold_s"])
+        check = GraspCheck(self.poses["hover"], g["blocked_deg"], g["lift_joint"], g["lift_deg"],
+                           e.get("end_hold_s", g["hold_s"]), g.get("still_deg_s", 25.0))
         started, reason, discard, frames = self.clock.now(), None, False, 0
         self.status.rec_fps = 0.0
         while reason is None:

@@ -502,3 +502,26 @@ def test_grasp_runs_with_its_own_limits_and_moves_with_theirs():
         names = world.names()
         first = names.index("limits")
         assert names.index("state", first) > first  # switched back before anything else
+
+
+def test_a_gripper_still_closing_on_nothing_is_not_a_grasp():
+    """The follower's gripper trails a fast squeeze by ~20 degrees while it closes: not blocked."""
+    hover = {"shoulder_lift.pos": -20.0}
+    check = GraspCheck(hover)
+    for i in range(30):  # down 20 degrees, then back up 15: raised
+        check.update(i / 30, {"shoulder_lift.pos": -20 + 20 * min(i, 10) / 10 - 15 * max(i - 10, 0) / 20,
+                              "gripper.pos": 60.0}, {"gripper.pos": 60.0})
+    fired = False
+    for i in range(30):  # squeezed at once to 0; the fingers follow at 50 deg/s, 20 degrees behind
+        measured = max(60 - 50 * i / 30, 2.0)
+        fired |= check.update(1 + i / 30, {"shoulder_lift.pos": -25.0, "gripper.pos": measured},
+                              {"gripper.pos": 0.0 if measured > 20 else measured - 1})
+    assert not fired
+
+
+def test_fingers_stopped_by_an_item_are_a_grasp():
+    check = GraspCheck({"shoulder_lift.pos": -20.0})
+    check.update(0.0, {"shoulder_lift.pos": 0.0, "gripper.pos": 30.0}, {"gripper.pos": 0.0})  # lowest point
+    fired = [check.update(t / 30, {"shoulder_lift.pos": -12.0, "gripper.pos": 18.0 - 0.2 * t}, {"gripper.pos": 0.0})
+             for t in range(1, 20)]  # stopped on the item (a soft bottle creeps 6 deg/s)
+    assert any(fired)
