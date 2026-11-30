@@ -36,8 +36,8 @@ flowchart TD
 | Runner (arm, cameras, ESP32, Rerun, showcase video) | [box_pipeline.py](../scripts/run/box_pipeline.py), [run_box_pipeline.sh](../scripts/run/run_box_pipeline.sh) | Dry run checked on recorded videos; **not yet run on the arm** |
 | Pose capture | [capture_poses.sh](../scripts/tools/capture_poses.sh), [pose_catalog.py](../scripts/common/pose_catalog.py) | Done; poses captured on 2026-11-22 (check them with `capture_poses.sh --list`) |
 | Gallery build and held-out evaluation | [build_gallery.sh](../scripts/tools/build_gallery.sh) | Done; only old-setup crops so far |
-| Pick model (hover to lifted) | `grasp.model` in [box_pipeline.yaml](../config/box_pipeline.yaml) | **Not trained**: needs the hover-start dataset recorded in the box |
-| ACT with a frozen DINO encoder (`act_dino`) | [lerobot_policy_act_dino](../scripts/policies/lerobot_policy_act_dino/), [train_act_dino.sh](../scripts/train/train_act_dino.sh) | Done, tested; trains and runs on the old datasets, **no trained model yet** |
+| Pick model (hover to lifted) | `grasp.model` in [box_pipeline.yaml](../config/box_pipeline.yaml), [pick_grasper.py](../scripts/common/pick_grasper.py) | Pilot model `cleany-ai/setupv3_act_dino_pick_20261130_0210` (32 episodes); **not yet run on the arm** |
+| ACT with a frozen DINO encoder (`act_dino`) | [lerobot_policy_act_dino](../scripts/policies/lerobot_policy_act_dino/), [train_act_dino.sh](../scripts/train/train_act_dino.sh) | Done, tested |
 
 Not in it yet (later steps of the proposal): the target image as a third camera, several
 items with distractor demos, the one-class YOLO, and the target item's DINO embedding as

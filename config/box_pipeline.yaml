@@ -30,7 +30,7 @@ classifier:
   fallback_backbone: facebook/dinov2-with-registers-small  # used when the backbone cannot be loaded
   gallery: models/dino/gallery.npz  # scripts/tools/build_gallery.sh
   k: 5
-  max_distance: 0.35        # UNCALIBRATED: farther than this from every known crop -> other
+  max_distance: 0.5         # farther than this from every known crop -> other (33 box crops, 2026-11-29; preliminary)
   min_margin: 0.03          # UNCALIBRATED: metal and plastic closer than this to each other -> other
   crop_pad: 0.15
   yolo_min_conf: 0.6
@@ -38,6 +38,7 @@ classifier:
 grasp:
   model: null               # pick model (Hub repo or pretrained_model folder); null: --grasp scripted only
   task: "Pick up the item"
+  policy_start_gripper: 30  # pick model only: gripper at hover (0-100), as start.hover_gripper in pick_recording.yaml
   timeout_s: 10
   hold_s: 0.3               # grasp check must hold this long
   blocked_deg: 4            # measured gripper this far above the commanded one: fingers blocked

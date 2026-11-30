@@ -1,5 +1,5 @@
 """What the box pipeline (box_pipeline.py) needs around its state machine: the event log, the Rerun display,
-the pick model stepped like lerobot-rollout, a frame source for --dry-run, and the stop-by-typing watcher.
+the pick model's inference, a frame source for --dry-run, and the stop-by-typing watcher.
 
 Importing this module patches lerobot as for every other run on the arm (lerobot_wide_fov: full-FOV camera
 capture, follower speed limits from the SERVO_* env vars, staggered torque-on) and installs the emergency
@@ -69,7 +69,7 @@ class Display:
 
 
 class Policy:
-    """One ACT model with its pre/post-processors, stepped like lerobot-rollout --inference.type=sync."""
+    """One model with its pre/post-processors."""
 
     def __init__(self, path: str, task: str, device: str):
         from lerobot.configs import PreTrainedConfig
@@ -89,37 +89,22 @@ class Policy:
         )
         self.path, self.task, self.device = path, task, device
 
-    def attach(self, robot, processors):
-        """Map the robot's observations and actions to the model (needs the connected robot)."""
-        from lerobot.datasets import aggregate_pipeline_dataset_features, create_initial_features
-        from lerobot.rollout.context import _resolve_action_key_order
-        from lerobot.rollout.inference.sync import SyncInferenceEngine
-        from lerobot.utils.feature_utils import combine_feature_dicts
+    def predict(self, frame: dict):
+        """One action (numpy) from an observation frame: state array and HxWx3 uint8 images, as
+        lerobot-rollout --inference.type=sync runs it."""
+        import torch
 
-        teleop_action_processor, self.robot_action_processor, self.robot_observation_processor = processors
-        obs_hw = {k: v for k, v in robot.observation_features.items() if isinstance(v, tuple) or k.endswith(".pos")}
-        action_hw = {k: v for k, v in robot.action_features.items() if k.endswith(".pos")}
-        self.features = combine_feature_dicts(
-            aggregate_pipeline_dataset_features(pipeline=teleop_action_processor,
-                                                initial_features=create_initial_features(action=action_hw)),
-            aggregate_pipeline_dataset_features(pipeline=self.robot_observation_processor,
-                                                initial_features=create_initial_features(observation=obs_hw)),
-        )
-        self.action_keys = _resolve_action_key_order(getattr(self.config, "action_feature_names", None),
-                                                     list(action_hw))
-        self.engine = SyncInferenceEngine(self.policy, self.preprocessor, self.postprocessor, self.features,
-                                          self.action_keys, self.task, self.device, robot.name)
+        from lerobot.policies.utils import prepare_observation_for_inference
+
+        with torch.inference_mode():
+            batch = prepare_observation_for_inference(dict(frame), torch.device(self.device), self.task, "so101_follower")
+            action = self.postprocessor(self.policy.select_action(self.preprocessor(batch)))
+        return action.squeeze(0).cpu().numpy()
 
     def reset(self):
-        self.engine.reset()
-
-    def step(self, robot, obs: dict):
-        from lerobot.utils.feature_utils import build_dataset_frame
-
-        frame = build_dataset_frame(self.features, self.robot_observation_processor(obs), prefix="observation")
-        action = self.engine.get_action(frame)
-        action_dict = {k: action[i].item() for i, k in enumerate(self.action_keys)}
-        robot.send_action(self.robot_action_processor((action_dict, obs)))
+        self.policy.reset()
+        self.preprocessor.reset()
+        self.postprocessor.reset()
 
 
 def watch_for_exit(stop: threading.Event):

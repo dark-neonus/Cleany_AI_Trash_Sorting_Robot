@@ -336,7 +336,9 @@ class BoxPipeline:
         return "WAIT"
 
     def hover(self):
-        self.move_to({**self.poses["hover"], GRIPPER: self.cfg["motion"]["gripper_open"]}, self.target.cls)
+        # A pick model starts with the gripper as open as it was when its demos started
+        opening = getattr(self.grasper, "start_gripper", self.cfg["motion"]["gripper_open"])
+        self.move_to({**self.poses["hover"], GRIPPER: opening}, self.target.cls)
         return "GRASP"
 
     def grasp(self):

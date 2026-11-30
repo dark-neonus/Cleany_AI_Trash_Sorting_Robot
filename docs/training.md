@@ -50,6 +50,21 @@ with objects in colours that are not in the dataset:
 AUGMENT=false JOB_NAME=act_dino_pick_noaug scripts/train/train_act_dino.sh pick
 ```
 
+### On Kaggle (T4)
+
+The same training as above, on a Kaggle GPU. It needs the pulled dataset, a Kaggle token in
+`~/.kaggle/`, the `kaggle` CLI and access to the gated DINOv3 on the Hub. The scripts, episodes and
+encoder weights go to the private Kaggle dataset `<user>/cleany-pick-train`:
+
+```bash
+export KAGGLE_USER=<your kaggle username>
+scripts/dataset/sync.sh pull pick
+.venv/bin/python scripts/train/kaggle/launch.py --steps 200 --slug cleany-pick-smoke   # smoke test
+.venv/bin/python scripts/train/kaggle/launch.py                                        # 50k steps
+kaggle kernels status <user>/cleany-pick-act-dino
+.venv/bin/python scripts/train/kaggle/fetch.py                                         # -> outputs/train/
+```
+
 ## Sharing trained models
 
 Upload a checkpoint to a private model repo on the Hugging Face Hub, e.g. to run it on the
