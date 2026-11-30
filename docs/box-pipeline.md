@@ -174,7 +174,7 @@ results, slips, drops. With `--recording true`, `showcase.mp4` shows the state t
   box, or that failed 3 times, are left to the doors.
 - **Grasp check.** Both for 0.3 s: the measured gripper stays over 4° above the commanded one
   (fingers blocked by the item), and the lift joint has come back 8° from its lowest point of
-  the attempt (lifted). Timeout 10 s: the gripper opens over the tray and it counts as a try.
+  the attempt (lifted). Timeout 20 s: the gripper opens over the tray and it counts as a try.
 - **Carry.** The gripper is commanded 3° past where it closed on the item, not fully closed, so
   the servo does not stall. Closing 6° further means the item slipped: home, re-detect.
 - **Moves.** Minimum-jerk profile, duration from the largest joint distance at
