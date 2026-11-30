@@ -442,3 +442,23 @@ def test_a_box_around_the_arm_is_not_an_item():
     pipeline.trigger.set_reference(empty)
     assert pipeline.detector(frame) == [item]
     assert pipeline.detector(empty) == []  # an empty tray: the arm does not trigger a cycle
+
+
+def test_cameras_keep_running_while_the_doors_move():
+    """The door cycle blocks for seconds: frames must still be shown and recorded meanwhile."""
+    import time as real_time
+
+    class SlowDoorWorld(World):
+        def drop(self):
+            real_time.sleep(0.2)
+            super().drop()
+
+    world = SlowDoorWorld([("other", (300, 200))])
+    labels = []
+    clock = FakeClock()
+    pipeline = BoxPipeline(world, world.detector, world.classify, ScriptedGrasper(POSES, CONFIG["motion"]), world,
+                           POSES, CONFIG, Hooks(world.log, lambda obs, mode, d=None, state="": labels.append(state)),
+                           clock=clock, should_stop=lambda: world.drops > 0)  # the fake clock races while the door sleeps
+    with pytest.raises(Stop):
+        pipeline.run()
+    assert labels.count("DROP: doors moving") > 1

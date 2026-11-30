@@ -19,6 +19,7 @@ tests/test_box_pipeline.py for fakes), so this module has no side effects on imp
 
 from __future__ import annotations
 
+import threading
 import time
 from dataclasses import dataclass
 
@@ -270,13 +271,33 @@ class BoxPipeline:
             count += 1
             self.tick(began)
 
+    def while_door(self, door_call, label: str):
+        """Run a door call (it blocks for seconds) in the background while the cameras keep being read,
+        shown and recorded, and the arm keeps its command. Its errors are raised here."""
+        errors = []
+
+        def run():
+            try:
+                door_call()
+            except BaseException as error:  # noqa: BLE001  raised in the pipeline's thread below
+                errors.append(error)
+
+        worker = threading.Thread(target=run, name="door", daemon=True)
+        worker.start()
+        for obs in self.front_frames():
+            self.hooks.frame(obs, "yolo", state=label)
+            if not worker.is_alive():
+                break
+        if errors:
+            raise errors[0]
+
     # -- states ---------------------------------------------------------------------------------
 
     def start(self):
         self.state = "START"
         if self.door is not None:
             self.log("door_wait")
-            self.door.wait_ready()
+            self.while_door(self.door.wait_ready, "START: waiting for the doors")
         self.move_to(self.poses["home"], "yolo")
         # Reference after the door is closed and the arm is home: the tray must be empty now
         frames = list(self.front_frames(5))
@@ -409,7 +430,7 @@ class BoxPipeline:
                     break
         else:
             self.log("drop", in_a_row=self.drops_in_a_row)
-            self.door.drop()
+            self.while_door(self.door.drop, "DROP: doors moving")
         self.failed.clear()
         if self.drops_in_a_row >= self.cfg["door"]["max_drops_in_a_row"]:
             # Still "occupied" after dropping everything: the empty-tray reference is stale
