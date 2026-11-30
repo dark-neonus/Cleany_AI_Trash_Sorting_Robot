@@ -42,26 +42,49 @@ class EventLog:
 
 
 class Display:
-    """Front image with boxes and the pipeline state in a Rerun viewer (--display)."""
+    """Wrist image, front image with boxes and the pipeline state in a Rerun viewer (--display).
 
-    def __init__(self, enabled: bool, ignore_regions):
+    Compressing the images takes about 12 ms a frame, so it runs in a thread: show() only hands over the
+    latest frame (older ones not yet shown are skipped) and never slows the control loop down."""
+
+    def __init__(self, enabled: bool, tray_region):
         self.enabled = enabled
+        self.latest = None
+        self.ready = threading.Event()
         if enabled:
             import rerun as rr
+            import rerun.blueprint as rrb
 
             self.rr = rr
             rr.init("cleany_pipeline", spawn=True)
-            rr.log("front/ignored", rr.Boxes2D(array=[list(r) for r in ignore_regions],
-                                              array_format=rr.Box2DFormat.XYXY, colors=[(128, 128, 128)],
-                                              labels=["bin"] * len(ignore_regions)), static=True)
+            # A fixed layout: without one Rerun guesses, and keeps views of earlier runs around
+            rr.send_blueprint(rrb.Blueprint(rrb.Horizontal(
+                rrb.Spatial2DView(origin="wrist/image", name="wrist"),
+                rrb.Vertical(rrb.Spatial2DView(origin="front/image", name="front"),
+                             rrb.TextLogView(origin="state", name="state")))))
+            # under front/image, so Rerun draws the boxes on the picture, not in views of their own
+            rr.log("front/image/tray", rr.Boxes2D(array=[list(tray_region)], array_format=rr.Box2DFormat.XYXY,
+                                                  colors=[(128, 128, 128)], labels=["tray"]), static=True)
+            threading.Thread(target=self._loop, name="display", daemon=True).start()
 
-    def show(self, frame_rgb, detections, state: str):
-        if not self.enabled:
-            return
+    def show(self, frame_rgb, detections, state: str, wrist_rgb=None):
+        if self.enabled:
+            self.latest = (frame_rgb, detections, state, wrist_rgb)
+            self.ready.set()
+
+    def _loop(self):
+        while True:
+            self.ready.wait()
+            self.ready.clear()
+            self._log(*self.latest)
+
+    def _log(self, frame_rgb, detections, state: str, wrist_rgb=None):
         rr = self.rr
         rr.log("front/image", rr.Image(frame_rgb).compress(jpeg_quality=80))
+        if wrist_rgb is not None:  # no wrist camera in --dry-run
+            rr.log("wrist/image", rr.Image(wrist_rgb).compress(jpeg_quality=80))
         colors = {"metal": (60, 120, 255), "plastic": (60, 220, 60)}  # anything else: grey
-        rr.log("front/detections", rr.Boxes2D(
+        rr.log("front/image/detections", rr.Boxes2D(
             array=[d["box"] for d in detections], array_format=rr.Box2DFormat.XYXY,
             labels=[f"{d['class']} {d['conf']:.2f}" for d in detections],
             colors=[colors.get(d["class"], (160, 160, 160)) for d in detections]))
@@ -71,7 +94,9 @@ class Display:
 class Policy:
     """One model with its pre/post-processors."""
 
-    def __init__(self, path: str, task: str, device: str):
+    def __init__(self, path: str, task: str, device: str, n_action_steps: int | None = None):
+        """n_action_steps: run the model every n-th call and play its chunk in between, without temporal
+        ensembling (inference only, the weights are the same); None keeps the model's setting."""
         from lerobot.configs import PreTrainedConfig
         from lerobot.policies import get_policy_class, make_pre_post_processors
 
@@ -81,6 +106,9 @@ class Policy:
         config = PreTrainedConfig.from_pretrained(path)
         config.pretrained_path = path
         config.device = device
+        if n_action_steps is not None:
+            config.temporal_ensemble_coeff = None
+            config.n_action_steps = n_action_steps
         self.config = config
         self.policy = get_policy_class(config.type).from_pretrained(path, config=config).to(device).eval()
         self.preprocessor, self.postprocessor = make_pre_post_processors(

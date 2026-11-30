@@ -19,7 +19,7 @@ All scripts can be run from any directory; they `cd` to the project root themsel
 | `scripts/train/`       | `train_act.sh`           | Train ACT on the pick dataset (type `exit` to stop and save); `train_act_dino.sh`: with the DINO encoder |
 |                        | `upload_model.sh`        | Upload a trained checkpoint to the Hugging Face Hub           |
 | `scripts/run/`         | `run_box_pipeline.sh`    | The box pipeline: DINO classifier, pick model, scripted moves, doors (`--dry-run` without the arm) |
-|                        | `pipeline_recording.py`  | Records a pipeline run and makes its showcase video           |
+|                        | `pipeline_recording.py`  | Records a pipeline run (mp4) and its showcase video           |
 |                        | `pipeline_support.py`    | Event log, Rerun display, pick-model stepping and frame source shared by the runner |
 | `scripts/yolo/`        | `extract_frames.py`      | Take the first front-camera frame of every episode, pre-labelled by the current YOLO |
 |                        | `label_studio.sh`        | Local Label Studio for checking and fixing YOLO labels        |

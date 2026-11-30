@@ -206,6 +206,9 @@ class FakeController:
     def send(self, command):
         self.sent.append(command)
 
+    def calibrate_zero(self):
+        self.send("ZERO")
+
 
 def test_door_cycle_waits_for_open_then_closed():
     controller = FakeController()
@@ -263,6 +266,9 @@ class World:
 
     # door
     def wait_ready(self):
+        pass
+
+    def calibrate(self):
         pass
 
     def drop(self):
@@ -442,3 +448,57 @@ def test_a_box_around_the_arm_is_not_an_item():
     pipeline.trigger.set_reference(empty)
     assert pipeline.detector(frame) == [item]
     assert pipeline.detector(empty) == []  # an empty tray: the arm does not trigger a cycle
+
+
+def test_cameras_keep_running_while_the_doors_move():
+    """The door cycle blocks for seconds: frames must still be shown and recorded meanwhile."""
+    import time as real_time
+
+    class SlowDoorWorld(World):
+        def drop(self):
+            real_time.sleep(0.2)
+            super().drop()
+
+    world = SlowDoorWorld([("other", (300, 200))])
+    labels = []
+    clock = FakeClock()
+    pipeline = BoxPipeline(world, world.detector, world.classify, ScriptedGrasper(POSES, CONFIG["motion"]), world,
+                           POSES, CONFIG, Hooks(world.log, lambda obs, mode, d=None, state="": labels.append(state)),
+                           clock=clock, should_stop=lambda: world.drops > 0)  # the fake clock races while the door sleeps
+    with pytest.raises(Stop):
+        pipeline.run()
+    assert labels.count("DROP: doors moving") > 1
+
+
+def test_door_check_runs_one_zero_cycle():
+    controller = FakeController()
+    DoorSequencer(controller, FakeClock()).calibrate()
+    assert controller.sent == ["ZERO"] and controller.status.state == "CLOSED"
+
+
+def test_arm_a_few_pixels_off_at_home_is_not_an_item():
+    empty = tray()
+    empty[0:200, 240:400] = 40  # the arm at home, in the reference
+    trigger = BackgroundTrigger((0, 0, 640, 480))
+    trigger.set_reference(empty)
+    shifted = tray()
+    shifted[0:204, 244:404] = 40  # stopped 4 px off after a move
+    assert not trigger.occupied(shifted)
+    item = shifted.copy()
+    item[300:360, 300:360] = 200
+    assert trigger.occupied(item)
+
+
+def test_grasp_runs_with_its_own_limits_and_moves_with_theirs():
+    for works in (True, False):
+        class LimitsWorld(World):
+            def limits(self, name):
+                self.events.append(("limits", name))
+
+        world = LimitsWorld([("metal", (300, 200))], grasp_works=works)
+        world.run(seconds=60)
+        calls = [d for e, d in world.events if e == "limits"]
+        assert calls and calls[:2] == ["grasp", "move"] and len(calls) % 2 == 0
+        names = world.names()
+        first = names.index("limits")
+        assert names.index("state", first) > first  # switched back before anything else

@@ -87,10 +87,12 @@ class Normaliser:
         return {f"{j}.pos": self.to_degrees(j, float(u)) for j, u in zip(JOINTS, units)}
 
 
-def read_extras(bus) -> dict[str, np.ndarray]:
-    """One sync read per register (about 1 ms each), in register units, JOINTS order."""
+def read_extras(bus, names=tuple(EXTRA_REGISTERS)) -> dict[str, np.ndarray]:
+    """One sync read per register (about 1 ms each), in register units, JOINTS order. names: which
+    EXTRA_REGISTERS (training_state needs only current and load)."""
     out = {}
-    for name, register in EXTRA_REGISTERS.items():
+    for name in names:
+        register = EXTRA_REGISTERS[name]
         values = bus.sync_read(register, list(JOINTS), normalize=False)
         out[name] = np.array([values[j] for j in JOINTS], dtype=np.float32)
     return out

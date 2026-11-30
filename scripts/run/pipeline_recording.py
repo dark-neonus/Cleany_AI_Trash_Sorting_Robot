@@ -1,7 +1,7 @@
 """Recording of a sorting pipeline run, and the showcase video made from it afterwards.
 
-During the run, Recorder stores the raw front and wrist frames (MJPG .avi: cheap to write, so
-the control loop is not slowed down) and, per frame, what the pipeline was doing
+During the run, Recorder stores the raw front and wrist frames (H.264 .mp4 with the fastest preset:
+about 3 ms per frame, so the control loop is not slowed down; closed on errors too, but not if the process is killed) and, per frame, what the pipeline was doing
 (frames.jsonl: YOLO detections or which ACT model is running). Writing happens in a background
 thread; if the disk cannot keep up, frames are dropped rather than delaying the arm.
 
@@ -27,7 +27,7 @@ import cv2
 import numpy as np
 
 FPS = 30
-MJPG_QUALITY = 85
+RAW_OPTIONS = {"crf": "20", "preset": "ultrafast", "g": str(FPS)}  # a keyframe every second: fast seeking
 CLASS_COLORS_BGR = {"metal": (255, 140, 60), "plastic": (60, 210, 60)}
 MODE_LABELS = {"yolo": "YOLO", "plastic": "Plastic ACT", "metal": "Metal ACT"}
 
@@ -40,7 +40,7 @@ class Recorder:
         run_dir.mkdir(parents=True, exist_ok=True)
         self.info = {"started_at": datetime.now().astimezone().isoformat(timespec="seconds"), **info}
         self.meta = (run_dir / "frames.jsonl").open("w")
-        self.writers = {}
+        self.writers = {}  # name -> (container, stream)
         self.counts = {"front": 0, "wrist": 0}
         self.dropped = 0
         self.start = time.monotonic()
@@ -50,14 +50,15 @@ class Recorder:
         self.thread.start()
 
     def add(self, front: np.ndarray, wrist: np.ndarray | None, mode: str,
-            detections: list | None = None, lock: tuple | None = None):
+            detections: list | None = None, lock: tuple | None = None, extra: dict | None = None):
         """Queue one RGB frame pair. mode: 'yolo', 'plastic' or 'metal'. Extra calls within
-        1/FPS s are ignored, so callers can call it from loops of any rate."""
+        1/FPS s are ignored, so callers can call it from loops of any rate. extra: more fields for
+        frames.jsonl (the box pipeline: measured joints and the last command, to study the motion)."""
         now = time.monotonic()
         if self.last is not None and now - self.last < 0.9 / FPS:
             return
         self.last = now
-        item = (now - self.start, front.copy(), None if wrist is None else wrist.copy(), mode, detections, lock)
+        item = (now - self.start, front.copy(), None if wrist is None else wrist.copy(), mode, detections, lock, extra)
         try:
             self.queue.put_nowait(item)
         except queue.Full:
@@ -65,23 +66,29 @@ class Recorder:
 
     def _write_loop(self):
         while (item := self.queue.get()) is not None:
-            t, front, wrist, mode, detections, lock = item
+            t, front, wrist, mode, detections, lock, extra = item
             record = {"t": round(t, 4), "mode": mode, "front": self._write("front", front),
                       "wrist": None if wrist is None else self._write("wrist", wrist)}
             if detections:
                 record["detections"] = detections
             if lock:
                 record["lock"] = list(lock)
+            if extra:
+                record.update(extra)
             self.meta.write(json.dumps(record) + "\n")
 
     def _write(self, name: str, frame_rgb: np.ndarray) -> int:
-        writer = self.writers.get(name)
-        if writer is None:
-            h, w = frame_rgb.shape[:2]
-            writer = cv2.VideoWriter(str(self.dir / f"{name}.avi"), cv2.VideoWriter_fourcc(*"MJPG"), FPS, (w, h))
-            writer.set(cv2.VIDEOWRITER_PROP_QUALITY, MJPG_QUALITY)
-            self.writers[name] = writer
-        writer.write(cv2.cvtColor(frame_rgb, cv2.COLOR_RGB2BGR))
+        import av
+
+        if name not in self.writers:
+            container = av.open(str(self.dir / f"{name}.mp4"), "w")
+            stream = container.add_stream("libx264", rate=FPS, options=RAW_OPTIONS)
+            stream.height, stream.width = frame_rgb.shape[:2]
+            stream.pix_fmt = "yuv420p"
+            self.writers[name] = (container, stream)
+        container, stream = self.writers[name]
+        for packet in stream.encode(av.VideoFrame.from_ndarray(np.ascontiguousarray(frame_rgb), format="rgb24")):
+            container.mux(packet)
         self.counts[name] += 1
         return self.counts[name] - 1
 
@@ -89,8 +96,10 @@ class Recorder:
         """Write everything still queued and close the files."""
         self.queue.put(None)
         self.thread.join()
-        for writer in self.writers.values():
-            writer.release()
+        for container, stream in self.writers.values():
+            for packet in stream.encode():
+                container.mux(packet)
+            container.close()
         self.meta.close()
         self.info.update(ended_at=datetime.now().astimezone().isoformat(timespec="seconds"),
                          seconds=round(time.monotonic() - self.start, 1), frames=self.counts["front"],
@@ -112,6 +121,12 @@ class _SequentialReader:
                 break
             self.index, self.frame = self.index + 1, frame
         return self.frame
+
+
+def _raw_video(run_dir: Path, name: str) -> Path:
+    """The raw recording of one camera; runs from before 2026-11-30 have .avi."""
+    mp4 = run_dir / f"{name}.mp4"
+    return mp4 if mp4.exists() else run_dir / f"{name}.avi"
 
 
 def _text(canvas, text, org, scale, color=(255, 255, 255), background=(0, 0, 0), anchor="left", pad=8):
@@ -174,8 +189,9 @@ def render(run_dir: Path, height: int = 720, inset: float = 0.25) -> Path | None
     info = json.loads((run_dir / "info.json").read_text()) if (run_dir / "info.json").exists() else {}
     lock_seconds = info.get("lock_seconds")
 
-    front = _SequentialReader(run_dir / "front.avi")
-    wrist = _SequentialReader(run_dir / "wrist.avi") if (run_dir / "wrist.avi").exists() else None
+    front = _SequentialReader(_raw_video(run_dir, "front"))
+    wrist_path = _raw_video(run_dir, "wrist")
+    wrist = _SequentialReader(wrist_path) if wrist_path.exists() else None
     first = front.get(0)
     width = round(first.shape[1] * height / first.shape[0] / 2) * 2  # even, for yuv420p
 
