@@ -15,6 +15,8 @@ trigger:
   min_changed_share: 0.12   # a YOLO box with less of its area changed is dropped: the arm (<= 0.07 on the
                             # first recordings, items >= 0.17)
   occupied_fraction: 0.004  # share of changed tray pixels vs the empty reference: "something is there"
+  reference_shift_cells: 1  # a 4x4 cell that matches the reference within this many cells is unchanged: the
+                            # arm stops at home a few px off (1.3 % changed after a sort, 0 with 1 cell; 2026-11-30)
   still_fraction: 0.002     # share changed between consecutive frames below which the scene is still
   settle_s: 0.5             # still for this long before classifying
   settle_timeout_s: 8       # never settles (keeps rolling): drop it
@@ -39,6 +41,9 @@ grasp:
   model: null               # pick model (Hub repo or pretrained_model folder); null: --grasp scripted only
   task: "Pick up the item"
   policy_start_gripper: 30  # pick model only: gripper at hover (0-100), as start.hover_gripper in pick_recording.yaml
+  policy_n_action_steps: null  # pick model only: n = run the model every n-th step and play its chunk in between
+                            # (no temporal ensembling). 5 ran at 28 Hz but twitched and oscillated on the arm
+                            # (2026-11-30); null: the model's own setting (ensembling, a pass every step, ~22 Hz)
   timeout_s: 20             # demos take 4-13 s at 30 Hz; the pick model runs at about 15 Hz (2026-11-30)
   hold_s: 0.3               # grasp check must hold this long
   blocked_deg: 4            # measured gripper this far above the commanded one: fingers blocked
@@ -50,10 +55,14 @@ grasp:
 
 motion:
   fps: 30
-  speed_deg_s: 45           # cruise speed of a scripted move (every move that is not teleoperation or the policy)
+  speed_deg_s: 90           # cruise speed of a scripted move (every move that is not teleoperation or the policy)
   ramp_s: 0.15              # the speed rises linearly for this long at the start of a move and falls for it at the end
                             # (docs/motion.md); remove the line for the old minimum-jerk bell
-  min_move_s: 0.8
+  # The follower's own limits during scripted moves, faster than the recording's (90 deg/s, acceleration 40,
+  # 10 deg/step, run_box_pipeline.sh), which the pick model keeps so it moves as in its demos. With those, a
+  # 70 deg/s plan waited for the lagging arm: home -> hover took 3.3 s instead of 1.5 (2026-11-30).
+  servo_limits: {max_velocity_deg_s: 150, acceleration: 40, max_step_deg: 20}
+  min_move_s: 0.6           # speed and shortest move as the pick recorder's scripted moves (pick_recording.yaml)
   # approach:               # OFF: hold joints back on the way to a pose (box_logic.approach_waypoint, docs/motion.md).
   #   home: {shoulder_lift: -80}   # Elbow-first into home measured slightly smoother, but 10 degrees further the
   #                                # elbow is blocked (shoulder_lift -70: MoveError), so it is not on by default.

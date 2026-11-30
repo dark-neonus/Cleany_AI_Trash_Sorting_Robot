@@ -25,6 +25,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import subprocess
 import sys
 import threading
 import time
@@ -66,11 +68,65 @@ def make_classify(config: dict, device: str):
 
 
 class RobotArm:
-    def __init__(self, robot):
-        self.robot = robot
+    """The follower and its cameras. A camera that drops off USB (the front C270 on a hub did, error -71) is
+    opened again instead of ending the run; the arm holds its last goal meanwhile."""
+
+    RECONNECT_S = 30
+    STEPS_PER_DEGREE = 4096 / 360
+
+    def __init__(self, robot, log, profiles: dict | None = None):
+        """profiles: {"move": ..., "grasp": ...} -> (max velocity deg/s, acceleration 0-254, max step deg),
+        the follower's limits during scripted moves and during the grasp; limits(name) switches."""
+        self.robot, self.log, self.profiles, self.current = robot, log, profiles or {}, None
+
+    def limits(self, name: str):
+        profile = self.profiles.get(name)
+        if profile is None or profile == self.current:
+            return
+        velocity, acceleration, step = profile
+        for motor in self.robot.bus.motors:  # servo RAM registers, as lerobot_wide_fov sets them at connect
+            retry(self.robot.bus.write, "Acceleration", motor, int(acceleration))
+            retry(self.robot.bus.write, "Goal_Velocity", motor, round(velocity * self.STEPS_PER_DEGREE))
+        self.robot.config.max_relative_target = float(step)  # lerobot takes a float or a dict, not an int
+        self.current = profile
 
     def observe(self) -> dict:
-        return self.robot.get_observation()
+        try:
+            return self.robot.get_observation()
+        except RuntimeError:
+            dead = [name for name, cam in self.robot.cameras.items()
+                    if cam.thread is None or not cam.thread.is_alive()]
+            if not dead:
+                raise
+            for name in dead:
+                self.reconnect(name)
+            return self.robot.get_observation()
+
+    def reconnect(self, name: str):
+        cam = self.robot.cameras[name]
+        self.log("camera_lost", camera=name)
+        started = time.monotonic()
+        while True:
+            try:
+                cam.disconnect()
+            except Exception:  # noqa: BLE001  already half gone
+                pass
+            try:
+                if Path(str(cam.config.index_or_path)).exists():
+                    # A replugged camera is back in auto exposure: the fixed settings, as at start (hardware.sh)
+                    subprocess.run(["bash", "-c", 'source scripts/config/hardware.sh && configure_cameras'],
+                                   cwd=PROJECT_ROOT, env={**os.environ, "PROJECT_ROOT": str(PROJECT_ROOT)},
+                                   capture_output=True, timeout=10)
+                    cam.connect()
+                    self.log("camera_reconnected", camera=name, seconds=round(time.monotonic() - started, 1))
+                    return
+            except Exception as error:  # noqa: BLE001
+                last = error
+            else:
+                last = "device not back yet"
+            if time.monotonic() - started > self.RECONNECT_S:
+                raise RuntimeError(f"camera {name} did not come back in {self.RECONNECT_S} s: {last}")
+            time.sleep(1)
 
     def send(self, action: dict):
         self.robot.send_action(action)
@@ -109,6 +165,9 @@ class SimulatedDoor:
     def wait_ready(self):
         pass
 
+    def calibrate(self):
+        self.drop()
+
     def drop(self):
         self.log("door_simulated")
         time.sleep(0.5)
@@ -122,7 +181,7 @@ def make_pick_grasper(policy: Policy, robot, calibration_dir: Path, start_grippe
         sys.exit(f"Error: the pick model needs the camera(s) {', '.join(missing)} (--cameras)")
     leader = json.loads((calibration_dir / "leader_arm.json").read_text())
     protection = float(robot.bus.read("Protection_Current", "gripper", normalize=False))
-    return PickGrasper(policy.predict, policy.reset, lambda: retry(read_extras, robot.bus),
+    return PickGrasper(policy.predict, policy.reset, lambda: retry(read_extras, robot.bus, ("current", "load")),
                        Normaliser.from_calibration(robot.bus.calibration), Normaliser.from_calibration(leader),
                        protection, cameras, start_gripper)
 
@@ -162,7 +221,9 @@ def main():
     import torch
 
     config = load_yaml(args.config)
-    config["motion"]["lag_deg"] = 0.8 * args.max_step  # paced motion: stay inside the follower's step limit
+    servo = config["motion"].get("servo_limits")
+    move_step = servo["max_step_deg"] if servo else args.max_step
+    config["motion"]["lag_deg"] = 0.8 * move_step  # paced motion: stay inside the follower's step limit
     device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
     log = EventLog(PROJECT_ROOT / "logs" / "pipeline" / f"box_{datetime.now():%Y%m%d_%H%M%S}.jsonl")
 
@@ -186,7 +247,8 @@ def main():
 
     detector = YoloBoxes(args.yolo, config["detector"]["conf"], device)
     classify, classifier_name = make_classify(config, device)
-    policy = Policy(grasp_model, config["grasp"]["task"], device) if args.grasp == "policy" else None
+    policy = (Policy(grasp_model, config["grasp"]["task"], device, config["grasp"].get("policy_n_action_steps"))
+              if args.grasp == "policy" else None)
     log("start", dry_run=args.dry_run, device=device, yolo=args.yolo, classifier=classifier_name,
         grasp=args.grasp, grasp_model=grasp_model, poses=str(poses_path))
 
@@ -214,7 +276,14 @@ def main():
             except BaseException:
                 robot.disconnect()
                 raise
-        arm = RobotArm(robot)
+        profiles = {}
+        if servo:  # the grasp keeps the limits it was launched with (the recording's) when the pick model runs it
+            profiles["move"] = (servo["max_velocity_deg_s"], servo["acceleration"], servo["max_step_deg"])
+            profiles["grasp"] = ((float(os.environ.get("SERVO_MAX_VELOCITY_DEG", 90)),
+                                  int(os.environ.get("SERVO_ACCELERATION", 40)), args.max_step)
+                                 if args.grasp == "policy" else profiles["move"])
+        arm = RobotArm(robot, log, profiles)
+        arm.limits("move")
         log("robot_connected")
 
     if door_mode == "esp32":
@@ -245,7 +314,10 @@ def main():
         shown = [{k: d[k] for k in ("class", "conf", "box")} for d in detections or []]
         display.show(obs["front"], shown, state or mode, obs.get("wrist"))
         if recorder is not None:
-            recorder.add(obs["front"], obs.get("wrist"), label if mode == "yolo" else f"{mode} {label}", shown)
+            command = pipeline.command  # the last command sent (before the follower's step limit)
+            recorder.add(obs["front"], obs.get("wrist"), label if mode == "yolo" else f"{mode} {label}", shown,
+                         extra={"joints": [round(float(obs[k]), 2) for k in JOINT_KEYS],
+                                "command": None if command is None else [round(float(command[k]), 2) for k in JOINT_KEYS]})
 
     stop = threading.Event()
     threading.Thread(target=watch_for_exit, args=(stop,), daemon=True).start()

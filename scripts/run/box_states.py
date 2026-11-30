@@ -105,6 +105,15 @@ class DoorSequencer:
             self.clock.sleep(0.05)
         raise DoorError(f"timeout ({timeout_s:g} s) while {what}, state {self.controller.status.state}")
 
+    def calibrate(self):
+        """One door cycle that also re-measures the current sensor's zero (the firmware's ZERO), sent once
+        the arm and cameras are connected: their USB load moves the zero (electronics/ELECTRONICS.md)."""
+        self.wait_ready()
+        self.controller.calibrate_zero()
+        self._wait(lambda s: s.calibrating or s.state != "CLOSED", self.open_timeout_s, "starting the door check",
+                   fatal=("STOPPED", "OFF"))
+        self.wait_ready()
+
     def wait_ready(self):
         """Connected and CLOSED for ready_hold_s, not calibrating. Opening the port can reset the
         C3: it reports OFF, then runs a door cycle with a zero measurement (CAL=1) after it."""
@@ -179,7 +188,8 @@ class BoxPipeline:
         self.log = hooks.log
         t = config["trigger"]
         self.region = tuple(t["tray_region"])
-        self.trigger = BackgroundTrigger(self.region, t["pixel_diff"], t["occupied_fraction"])
+        self.trigger = BackgroundTrigger(self.region, t["pixel_diff"], t["occupied_fraction"],
+                                         t.get("reference_shift_cells", 1))
         self.command: dict | None = None
         self.failed: list = []  # (box, attempts) of items that were not picked
         self.target: Item | None = None
@@ -225,9 +235,7 @@ class BoxPipeline:
         (paced_move.py): the plan slows down smoothly while the arm lags it, and the move ends when the
         arm has settled on the pose. False when on_step aborted it (a slipped item)."""
         m = self.cfg["motion"]
-        start = self.joints(self.observe())
-        if self.command is not None:
-            start[GRIPPER] = self.command[GRIPPER]
+        start = self.move_start()
 
         def on_tick(obs):
             self.hooks.frame(obs, mode, state=self.state)
@@ -236,9 +244,7 @@ class BoxPipeline:
         waypoint = approach_waypoint(start, target, self.poses, m.get("approach"))
         for leg in ([waypoint] if waypoint else []) + [target]:
             if waypoint and leg is target:  # the second leg starts from where the arm is
-                start = self.joints(self.observe())
-                if self.command is not None:
-                    start[GRIPPER] = self.command[GRIPPER]
+                start = self.move_start()
             result = paced_move.run(start, leg, speed=m["speed_deg_s"], min_s=m["min_move_s"], fps=m["fps"],
                                     observe=self.observe, send=self.send, clock=self.clock, check=self.check,
                                     lag_deg=m.get("lag_deg", paced_move.LAG_DEG), on_tick=on_tick,
@@ -248,6 +254,20 @@ class BoxPipeline:
             if result.error > paced_move.SHORT_DEG:
                 self.log("arm_short", cls=mode, joint=result.joint, degrees=round(result.error, 1))
         return not result.aborted
+
+    def move_start(self) -> dict:
+        """Where a move starts: the last command for every joint the arm is following (closer than the lag
+        limit), else where the arm is. Starting from the measured position after the pick model, which led the
+        arm by ~9 degrees, made the goal jump back and the arm stall and reverse (2026-11-30). The gripper
+        always starts from its command: it may be blocked by the item on purpose."""
+        start = self.joints(self.observe())
+        if self.command is None:
+            return start
+        lag = self.cfg["motion"].get("lag_deg", paced_move.LAG_DEG)
+        for k in start:
+            if k == GRIPPER or abs(self.command[k] - start[k]) <= lag:
+                start[k] = self.command[k]
+        return start
 
     def hold(self, seconds: float, mode: str):
         end = self.clock.now() + seconds
@@ -299,6 +319,9 @@ class BoxPipeline:
             self.log("door_wait")
             self.while_door(self.door.wait_ready, "START: waiting for the doors")
         self.move_to(self.poses["home"], "yolo")
+        if self.door is not None:  # the doors only open with the arm at home
+            self.log("door_check")
+            self.while_door(self.door.calibrate, "START: door check")
         # Reference after the door is closed and the arm is home: the tray must be empty now
         frames = list(self.front_frames(5))
         self.trigger.set_reference(frames[-1]["front"])
@@ -363,8 +386,29 @@ class BoxPipeline:
         return "GRASP"
 
     def grasp(self):
-        g = self.cfg["grasp"]
-        cls = self.target.cls
+        g, cls = self.cfg["grasp"], self.target.cls
+        limits = getattr(self.arm, "limits", None)  # the real arm: the pick model runs with its demos' limits
+        if limits is not None:
+            limits("grasp")
+        try:
+            grasped = self.run_grasper()
+        finally:
+            if limits is not None:
+                limits("move")
+        if grasped:
+            return "CARRY"
+        attempts = record_failure(self.failed, self.target.box)
+        self.log("grasp_failed", cls=cls, attempt=attempts, of=g["max_attempts"])
+        # Let go of whatever is half-held, over the tray
+        self.move_to({**self.joints(self.observe()), GRIPPER: self.cfg["motion"]["gripper_open"]}, cls)
+        if attempts < g["max_attempts"]:
+            return "HOVER"
+        self.log("gave_up", cls=cls, box=[round(v) for v in self.target.box])
+        return "HOME"
+
+    def run_grasper(self) -> bool:
+        """The grasper until the grasp check holds (True) or the timeout (False)."""
+        g, cls = self.cfg["grasp"], self.target.cls
         self.grasper.reset(self.joints(self.observe()) | {GRIPPER: self.command[GRIPPER]})
         check = GraspCheck(self.poses["hover"], g["blocked_deg"], g["lift_joint"], g["lift_deg"], g["hold_s"])
         started = self.clock.now()
@@ -379,16 +423,9 @@ class BoxPipeline:
                 self.grasped_at = obs[GRIPPER]
                 self.log("grasped", cls=cls, gripper=round(obs[GRIPPER], 1),
                          seconds=round(self.clock.now() - started, 1))
-                return "CARRY"
+                return True
             self.tick(began)
-        attempts = record_failure(self.failed, self.target.box)
-        self.log("grasp_failed", cls=cls, attempt=attempts, of=g["max_attempts"])
-        # Let go of whatever is half-held, over the tray
-        self.move_to({**self.joints(self.observe()), GRIPPER: self.cfg["motion"]["gripper_open"]}, cls)
-        if attempts < g["max_attempts"]:
-            return "HOVER"
-        self.log("gave_up", cls=cls, box=[round(v) for v in self.target.box])
-        return "HOME"
+        return False
 
     def carry(self):
         g, cls = self.cfg["grasp"], self.target.cls

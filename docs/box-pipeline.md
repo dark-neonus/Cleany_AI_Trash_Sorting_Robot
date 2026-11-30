@@ -110,9 +110,10 @@ items with distractor demos, the one-class YOLO, and the target item's DINO embe
      ([paced_move.py](../scripts/common/paced_move.py), called from `BoxPipeline.move_to`): a move
      slows down smoothly while the arm lags the plan and ends when the arm has settled, so the
      next state never starts while the arm is still on its way. The scripted grasp is paced the
-     same way. The limit is 80 % of `--max-step`. The pipeline keeps its slower defaults
-     (`--max-step 10`, velocity limit 90): try `--max-step 20 --max-velocity 120` as the viewer
-     does if it should move faster. The pick model's own actions are not paced (the model decides).
+     same way. The limit is 80 % of `--max-step`. Since 2026-11-30 scripted moves cruise at 90 deg/s
+     under faster follower limits of their own (`motion.servo_limits`: 150 deg/s, 20 deg/step); the
+     pick model's grasp switches back to the limits the pipeline was started with (the recording's:
+     90 deg/s, acceleration 40, `--max-step 10`), so it moves as in its demonstrations. The pick model's own actions are not paced (the model decides).
 
 2. **Tray region.** Set `trigger.tray_region` in [box_pipeline.yaml](../config/box_pipeline.yaml)
    to the tray in the 640×480 front image, so the bins and walls are not watched.
@@ -146,8 +147,8 @@ GRASP_MODEL=cleany-ai/<pick model> scripts/run/run_box_pipeline.sh --recording t
 ```
 
 The tray must be empty at start: the empty-tray reference is taken once the doors report
-`CLOSED` and the arm is home. Opening the ESP32's port can reset it, which runs one door cycle
-first. Stop with `exit` + Enter or Ctrl+C: the arm goes home first. The red emergency stop
+`CLOSED` and the arm is home. Then the doors open and close once (the firmware's `ZERO`: the
+current sensor's zero moves with the USB load of the cameras). Stop with `exit` + Enter or Ctrl+C: the arm goes home first. The red emergency stop
 button releases the torque; pressed again, the arm stays where it was put, then goes home and
 the pipeline continues. Without the drop mechanism use `--door none`: items that cannot be
 sorted then wait until you take them out.
@@ -159,7 +160,9 @@ results, slips, drops. With `--recording true`, `showcase.mp4` shows the state t
 ## How it decides
 
 - **Trigger.** Share of tray pixels that differ from the empty reference (after a 4×4 blur)
-  above `occupied_fraction`, or any YOLO box. Independent of what the item is.
+  above `occupied_fraction`, or any YOLO box. Independent of what the item is. A cell that matches
+  the reference within `reference_shift_cells` (4 px) counts as unchanged: the arm never stops at
+  home on exactly the same pixels, and its outline alone made the tray look occupied after every sort.
 - **YOLO boxes** count only where something is new: a box with less than `min_changed_share` of its
   area changed since the empty reference is dropped (since 2026-11-28; changed: a colour difference over
   `item_diff`, or new edges, which is how a clear bottle shows). YOLO
@@ -214,10 +217,12 @@ Measured on the RTX 2050 (2026-11-15, old `cleany_metal` dataset, 2 cameras):
 | Training, batch 8 | | 0.8 s per step, 2.5 GB GPU memory |
 | One forward pass (both cameras) | 42 ms | 39 ms (DINO 12 ms per camera) |
 
-Neither fits 33 ms, so with temporal ensembling (a forward pass every control step) the pick runs
-at about 25 Hz instead of 30, slightly slower than the demonstrations. If that matters on the arm,
-set `"temporal_ensemble_coeff": null` and `"n_action_steps": 10` in the model's `config.json`:
-these only change inference, not the trained weights.
+Neither fits 33 ms, so with temporal ensembling (a forward pass every control step) the pick ran
+at about 15 Hz on the arm (GTX 1070, 2026-11-30: 34 ms a pass, plus servo reads and the display),
+half the speed of the demonstrations. The pipeline now reads only the two servo registers the model needs
+(gripper current and load) and the Rerun display compresses its images in a thread of its own (~22 Hz).
+`grasp.policy_n_action_steps: 5` (the model every 5th step, its chunk played in between, no ensembling)
+ran at 28 Hz but the arm twitched and oscillated, so it is off (`null`).
 
 The dataset names are still per material (`metal`, `plastic`); the hover-start pick dataset for
 all materials does not exist yet. What it will record and train on: [pick-dataset.md](pick-dataset.md).

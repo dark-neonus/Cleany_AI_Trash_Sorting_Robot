@@ -50,14 +50,15 @@ class Recorder:
         self.thread.start()
 
     def add(self, front: np.ndarray, wrist: np.ndarray | None, mode: str,
-            detections: list | None = None, lock: tuple | None = None):
+            detections: list | None = None, lock: tuple | None = None, extra: dict | None = None):
         """Queue one RGB frame pair. mode: 'yolo', 'plastic' or 'metal'. Extra calls within
-        1/FPS s are ignored, so callers can call it from loops of any rate."""
+        1/FPS s are ignored, so callers can call it from loops of any rate. extra: more fields for
+        frames.jsonl (the box pipeline: measured joints and the last command, to study the motion)."""
         now = time.monotonic()
         if self.last is not None and now - self.last < 0.9 / FPS:
             return
         self.last = now
-        item = (now - self.start, front.copy(), None if wrist is None else wrist.copy(), mode, detections, lock)
+        item = (now - self.start, front.copy(), None if wrist is None else wrist.copy(), mode, detections, lock, extra)
         try:
             self.queue.put_nowait(item)
         except queue.Full:
@@ -65,13 +66,15 @@ class Recorder:
 
     def _write_loop(self):
         while (item := self.queue.get()) is not None:
-            t, front, wrist, mode, detections, lock = item
+            t, front, wrist, mode, detections, lock, extra = item
             record = {"t": round(t, 4), "mode": mode, "front": self._write("front", front),
                       "wrist": None if wrist is None else self._write("wrist", wrist)}
             if detections:
                 record["detections"] = detections
             if lock:
                 record["lock"] = list(lock)
+            if extra:
+                record.update(extra)
             self.meta.write(json.dumps(record) + "\n")
 
     def _write(self, name: str, frame_rgb: np.ndarray) -> int:

@@ -311,13 +311,23 @@ class BackgroundTrigger:
     region: tuple
     pixel_diff: float = 25
     min_fraction: float = 0.004
+    shift_cells: int = 1  # tolerated shift, in 4x4 cells: the arm never stops at home on the same pixel
     reference: np.ndarray | None = None
+    _low: np.ndarray | None = None
+    _high: np.ndarray | None = None
 
     def set_reference(self, frame_rgb: np.ndarray):
+        import cv2
+
         self.reference = frame_rgb.copy()
+        gray = _gray(frame_rgb, self.region)
+        kernel = np.ones((2 * self.shift_cells + 1,) * 2, np.uint8)
+        # Darkest and brightest of the reference within the shift: an edge that moved a few pixels stays inside
+        self._low, self._high = cv2.erode(gray, kernel), cv2.dilate(gray, kernel)
 
     def fraction(self, frame_rgb: np.ndarray) -> float:
-        return changed_fraction(self.reference, frame_rgb, self.region, self.pixel_diff)
+        gray = _gray(frame_rgb, self.region)
+        return float(np.mean((gray < self._low - self.pixel_diff) | (gray > self._high + self.pixel_diff)))
 
     def occupied(self, frame_rgb: np.ndarray) -> bool:
         return self.fraction(frame_rgb) > self.min_fraction
