@@ -212,10 +212,9 @@ The full strategy (items, train/test split, how many episodes, evaluation) is in
 
 ### Not done yet
 
-- **Running a pick model**: the box pipeline's `PolicyGrasper` still feeds a policy degrees and
-  the 6-joint state. A model trained on this dataset needs the 8-value normalised state in and
-  its actions turned back into degrees with the leader's calibration (`motor_state.Normaliser`).
-  Until then `replay.sh` refuses the pick dataset.
+- **Replaying an episode**: lerobot's `replay.sh` knows only degrees, so it refuses the pick dataset.
+- **A pick model on the arm**: the box pipeline converts both ways
+  ([pick_grasper.py](../scripts/common/pick_grasper.py)); not yet run on the arm.
 
 ## What the servos report
 

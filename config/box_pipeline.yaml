@@ -38,6 +38,7 @@ classifier:
 grasp:
   model: null               # pick model (Hub repo or pretrained_model folder); null: --grasp scripted only
   task: "Pick up the item"
+  policy_start_gripper: 30  # pick model only: gripper at hover (0-100), as start.hover_gripper in pick_recording.yaml
   timeout_s: 10
   hold_s: 0.3               # grasp check must hold this long
   blocked_deg: 4            # measured gripper this far above the commanded one: fingers blocked

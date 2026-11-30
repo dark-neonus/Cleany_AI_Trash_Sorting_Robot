@@ -9,7 +9,8 @@ config/poses.yaml (scripts/tools/capture_poses.sh). See docs/box-pipeline.md.
 
 --grasp scripted (default) moves to the captured `grasp` pose and closes the gripper: a fake
 grasp to test everything around it. --grasp policy runs the pick model (grasp.model in the
-config, or --grasp-model).
+config, or --grasp-model). It must be trained on the pick dataset (8-value normalised state,
+pick_grasper.py) and needs the arm: there is no policy grasp in --dry-run.
 
 --dry-run needs no arm: a simulated arm follows every command at once, frames come from
 --source, and the door is simulated unless --door esp32. The simulated gripper closes on an
@@ -39,6 +40,9 @@ sys.path.insert(0, str(PROJECT_ROOT / "scripts" / "common"))
 import estop  # noqa: E402
 from box_logic import GRIPPER, JOINT_KEYS, REQUIRED_POSES, load_poses, load_yaml, yolo_vote  # noqa: E402
 from box_states import BoxPipeline, Clock, DoorSequencer, Hooks, ScriptedGrasper, Stop  # noqa: E402
+from comm_retry import retry  # noqa: E402
+from motor_state import Normaliser, read_extras  # noqa: E402
+from pick_grasper import PickGrasper, check_pick_model  # noqa: E402
 from yolo_boxes import YoloBoxes  # noqa: E402
 
 
@@ -110,24 +114,17 @@ class SimulatedDoor:
         time.sleep(0.5)
 
 
-class PolicyGrasper:
-    """The pick model, stepped like pipeline_support.Policy, but returning the command so the state
-    machine can send it and compare it with the measured gripper."""
-
-    def __init__(self, policy: Policy):
-        self.policy = policy
-
-    def reset(self, start: dict):
-        self.policy.reset()
-
-    def action(self, obs: dict) -> dict:
-        from lerobot.utils.feature_utils import build_dataset_frame
-
-        p = self.policy
-        frame = build_dataset_frame(p.features, p.robot_observation_processor(obs), prefix="observation")
-        action = p.engine.get_action(frame)
-        action_dict = {k: action[i].item() for i, k in enumerate(p.action_keys)}
-        return p.robot_action_processor((action_dict, obs))
+def make_pick_grasper(policy: Policy, robot, calibration_dir: Path, start_gripper: float) -> PickGrasper:
+    """The pick model on the connected follower, with the normalisation the dataset was recorded with."""
+    cameras = check_pick_model(policy.config.input_features)
+    missing = [c for c in cameras if c not in robot.cameras]
+    if missing:
+        sys.exit(f"Error: the pick model needs the camera(s) {', '.join(missing)} (--cameras)")
+    leader = json.loads((calibration_dir / "leader_arm.json").read_text())
+    protection = float(robot.bus.read("Protection_Current", "gripper", normalize=False))
+    return PickGrasper(policy.predict, policy.reset, lambda: retry(read_extras, robot.bus),
+                       Normaliser.from_calibration(robot.bus.calibration), Normaliser.from_calibration(leader),
+                       protection, cameras, start_gripper)
 
 
 def dry_run_poses() -> dict:
@@ -184,13 +181,16 @@ def main():
     if args.grasp == "policy" and not grasp_model:
         sys.exit("Error: --grasp policy needs a pick model: --grasp-model <repo|folder> or grasp.model in the config")
 
+    if args.grasp == "policy" and args.dry_run:
+        sys.exit("Error: --grasp policy needs the arm (the model reads the servos); use --grasp scripted in --dry-run")
+
     detector = YoloBoxes(args.yolo, config["detector"]["conf"], device)
     classify, classifier_name = make_classify(config, device)
     policy = Policy(grasp_model, config["grasp"]["task"], device) if args.grasp == "policy" else None
     log("start", dry_run=args.dry_run, device=device, yolo=args.yolo, classifier=classifier_name,
         grasp=args.grasp, grasp_model=grasp_model, poses=str(poses_path))
 
-    robot, source = None, None
+    robot, source, grasper = None, None, None
     door_mode = args.door or ("simulated" if args.dry_run else "esp32")
     if args.dry_run:
         if not args.source:
@@ -199,7 +199,6 @@ def main():
         arm = SimulatedArm(source, poses["home"], None if args.dry_run_grasp_fails else 15.0)
     else:
         from lerobot.cameras.opencv import OpenCVCameraConfig
-        from lerobot.processor import make_default_processors
         from lerobot.robots.so_follower import SO101Follower, SO101FollowerConfig
 
         cameras = {name: OpenCVCameraConfig(**{k: v for k, v in c.items() if k != "type"})
@@ -209,7 +208,12 @@ def main():
                                                   max_relative_target=args.max_step))
         robot.connect()
         if policy is not None:
-            policy.attach(robot, make_default_processors())
+            try:  # before anything moves: a wrong model must not leave the arm connected
+                grasper = make_pick_grasper(policy, robot, Path(args.calibration_dir),
+                                            config["grasp"]["policy_start_gripper"])
+            except BaseException:
+                robot.disconnect()
+                raise
         arm = RobotArm(robot)
         log("robot_connected")
 
@@ -223,9 +227,7 @@ def main():
     else:
         door = None
 
-    if args.grasp == "policy":
-        grasper = PolicyGrasper(policy)
-    else:
+    if grasper is None:
         grasper = ScriptedGrasper(poses, config["motion"])
 
     display = Display(args.display, [config["trigger"]["tray_region"]])
