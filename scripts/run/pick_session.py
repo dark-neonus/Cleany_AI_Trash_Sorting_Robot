@@ -144,10 +144,10 @@ class PickStore:
     def read(self) -> list[dict]:
         return read_records(self.records)
 
-    def counts(self) -> dict[str, int]:
-        """Episodes per material, and under "saved" the pictures saved without one."""
+    def counts(self, extra: list[dict] = ()) -> dict[str, int]:
+        """Episodes per material, and under "saved" the pictures saved without one (extra: not yet written)."""
         counts = dict.fromkeys((*MATERIALS, "saved"), 0)
-        for record in self.read():
+        for record in [*self.read(), *extra]:
             counts[record["material"] if record.get("kind") == "episode" else "saved"] += 1
         return counts
 
@@ -232,7 +232,6 @@ class PickSession(BoxPipeline):
         targets = recording.get("targets") or {}
         self.status.targets = {k: v for k, v in targets.items() if isinstance(v, dict)}
         self.status.target_phase = targets.get("phase", "")
-        self.status.counts = store.counts()
         self.refresh_items()
 
     # -- helpers ------------------------------------------------------------------------------------
@@ -279,9 +278,24 @@ class PickSession(BoxPipeline):
             self.tick(began)
         self.mirror = True
 
+    def pending_records(self) -> list[dict]:
+        """The last record as it will be written: it is kept unless discarded, so the panel counts it now
+        (before, it was counted only when the next item started)."""
+        if self.pending is None:
+            return []
+        kind, rec, extra = self.pending
+        return [{"time": rec.stamp, "material": rec.material, "item": rec.item, **rec.data, **extra, "kind": kind}]
+
+    def set_pending(self, kind: str, rec: Record, extra: dict, label: str):
+        self.pending, self.status.pending = (kind, rec, extra), label
+        self.status.session += 1
+        self.refresh_items()
+
     def refresh_items(self):
-        """Per-item episode counts and the least-recorded training item per class, for the panel."""
-        reg, records = self.registry, self.store.read()
+        """Counts per class and per item (kept and pending records), and the least-recorded training item
+        per class, for the panel."""
+        reg, records = self.registry, [*self.store.read(), *self.pending_records()]
+        self.status.counts = self.store.counts(self.pending_records())
         counts = reg.item_counts(records)
         self.status.item_counts = dict(counts)
         try:
@@ -359,11 +373,8 @@ class PickSession(BoxPipeline):
         item = self.registry.items.get(rec.data.get("item_id"))
         if item is not None:
             self.tray_picture(item, rec.picture)
-        key = rec.material if kind == "episode" else "saved"
-        self.status.counts[key] = self.status.counts.get(key, 0) + 1
-        self.status.session += 1
         self.pending, self.status.pending = None, ""
-        self.refresh_items()
+        self.refresh_items()  # counted since it ended: the totals stay as they are
         self.log("kept", kind=kind, material=rec.material, **extra)
 
     def discard_pending(self):
@@ -374,6 +385,8 @@ class PickSession(BoxPipeline):
             self.recorder.cancel()
         self.store.discard(rec)
         self.pending, self.status.pending = None, ""
+        self.status.session -= 1
+        self.refresh_items()
         self.status.last = f"discarded the last {kind if kind == 'episode' else 'other item'}"
         self.log("discarded", kind=kind, material=rec.material)
 
@@ -509,8 +522,7 @@ class PickSession(BoxPipeline):
             self.door.drop()
         else:
             self.warn("No drop mechanism: take the item out by hand")
-        self.pending = ("other", self.record, {})
-        self.status.pending = "other item"
+        self.set_pending("other", self.record, {}, "other item")
         self.status.last = "other item recorded"
         return "READY"
 
@@ -523,6 +535,9 @@ class PickSession(BoxPipeline):
 
     def armed(self):
         s = self.rec_cfg["start"]
+        limits = getattr(self.arm, "limits", None)  # from here the arm moves as in the demos (servo_limits.py)
+        if limits is not None:
+            limits("demo")
         hold = s.get("leader_hold", True)
         self.commands.clear()  # presses made before the arms got to hover do not count
         # A leader whose gripper the script cannot drive (a 12 V servo on 5 V): the follower's gripper
@@ -602,8 +617,7 @@ class PickSession(BoxPipeline):
             self.store.discard(self.record)
             self.status.last = f"episode discarded ({seconds} s)"
         else:
-            self.pending = ("episode", self.record, {"seconds": seconds, "ended": reason})
-            self.status.pending = "episode"
+            self.set_pending("episode", self.record, {"seconds": seconds, "ended": reason}, "episode")
             slow = seconds > e["warn_after_s"]
             self.status.last = f"{self.material} episode: {seconds} s, ended: {reason}"
             if reason == "timeout" or slow:

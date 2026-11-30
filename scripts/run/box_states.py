@@ -235,6 +235,9 @@ class BoxPipeline:
         (paced_move.py): the plan slows down smoothly while the arm lags it, and the move ends when the
         arm has settled on the pose. False when on_step aborted it (a slipped item)."""
         m = self.cfg["motion"]
+        limits = getattr(self.arm, "limits", None)  # the real arm: scripted moves run under their own limits
+        if limits is not None:
+            limits("move")
         start = self.move_start()
 
         def on_tick(obs):
@@ -389,7 +392,7 @@ class BoxPipeline:
         g, cls = self.cfg["grasp"], self.target.cls
         limits = getattr(self.arm, "limits", None)  # the real arm: the pick model runs with its demos' limits
         if limits is not None:
-            limits("grasp")
+            limits("demo")
         try:
             grasped = self.run_grasper()
         finally:

@@ -95,7 +95,8 @@ every record, crop and YOLO frame carries its id. A new object goes in with **Ad
 also kept physically, by the separate bag.
 
 **Per object: 3 records** (`target` in its item.yaml; 2–3 pick episodes per object, changed from the
-per-class numbers below on 2026-11-27).
+per-class numbers below on 2026-11-27). A target is a minimum, not a limit: the panel shows `1/3` until it is
+reached, then `3 ✓`, `5 ✓`; a record counts on the panel as soon as it ends (Backspace takes it back).
 
 ### YOLO and the DINO gallery
 

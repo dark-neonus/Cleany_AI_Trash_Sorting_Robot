@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 import threading
 import time
@@ -45,6 +44,7 @@ from box_states import BoxPipeline, Clock, DoorSequencer, Hooks, ScriptedGrasper
 from comm_retry import retry  # noqa: E402
 from motor_state import Normaliser, read_extras  # noqa: E402
 from pick_grasper import PickGrasper, check_pick_model  # noqa: E402
+from servo_limits import ServoLimits, make_profiles, move_step  # noqa: E402
 from yolo_boxes import YoloBoxes  # noqa: E402
 
 
@@ -71,23 +71,10 @@ class RobotArm:
     """The follower and its cameras. A camera that drops off USB (the front C270 on a hub did, error -71) is
     opened again instead of ending the run; the arm holds its last goal meanwhile."""
 
-    STEPS_PER_DEGREE = 4096 / 360
-
     def __init__(self, robot, log, profiles: dict | None = None):
-        """profiles: {"move": ..., "grasp": ...} -> (max velocity deg/s, acceleration 0-254, max step deg),
-        the follower's limits during scripted moves and during the grasp; limits(name) switches."""
-        self.robot, self.log, self.profiles, self.current = robot, log, profiles or {}, None
-
-    def limits(self, name: str):
-        profile = self.profiles.get(name)
-        if profile is None or profile == self.current:
-            return
-        velocity, acceleration, step = profile
-        for motor in self.robot.bus.motors:  # servo RAM registers, as lerobot_wide_fov sets them at connect
-            retry(self.robot.bus.write, "Acceleration", motor, int(acceleration))
-            retry(self.robot.bus.write, "Goal_Velocity", motor, round(velocity * self.STEPS_PER_DEGREE))
-        self.robot.config.max_relative_target = float(step)  # lerobot takes a float or a dict, not an int
-        self.current = profile
+        """profiles: servo_limits.make_profiles; limits("move" | "demo") switches the follower's limits."""
+        self.robot, self.log = robot, log
+        self.limits = ServoLimits(robot, profiles or {})
 
     def observe(self) -> dict:
         return camera_reconnect.observe(self.robot, self.log)
@@ -185,9 +172,7 @@ def main():
     import torch
 
     config = load_yaml(args.config)
-    servo = config["motion"].get("servo_limits")
-    move_step = servo["max_step_deg"] if servo else args.max_step
-    config["motion"]["lag_deg"] = 0.8 * move_step  # paced motion: stay inside the follower's step limit
+    config["motion"]["lag_deg"] = 0.8 * move_step(config["motion"], args.max_step)  # paced: inside the step limit
     device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
     log = EventLog(PROJECT_ROOT / "logs" / "pipeline" / f"box_{datetime.now():%Y%m%d_%H%M%S}.jsonl")
 
@@ -240,12 +225,9 @@ def main():
             except BaseException:
                 robot.disconnect()
                 raise
-        profiles = {}
-        if servo:  # the grasp keeps the limits it was launched with (the recording's) when the pick model runs it
-            profiles["move"] = (servo["max_velocity_deg_s"], servo["acceleration"], servo["max_step_deg"])
-            profiles["grasp"] = ((float(os.environ.get("SERVO_MAX_VELOCITY_DEG", 90)),
-                                  int(os.environ.get("SERVO_ACCELERATION", 40)), args.max_step)
-                                 if args.grasp == "policy" else profiles["move"])
+        profiles = make_profiles(config["motion"], args.max_step)
+        if args.grasp != "policy" and profiles:  # the scripted grasp is a scripted move too
+            profiles["demo"] = profiles["move"]
         arm = RobotArm(robot, log, profiles)
         arm.limits("move")
         log("robot_connected")

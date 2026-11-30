@@ -498,10 +498,8 @@ def test_grasp_runs_with_its_own_limits_and_moves_with_theirs():
         world = LimitsWorld([("metal", (300, 200))], grasp_works=works)
         world.run(seconds=60)
         calls = [d for e, d in world.events if e == "limits"]
-        assert calls and calls[:2] == ["grasp", "move"] and len(calls) % 2 == 0
-        names = world.names()
-        first = names.index("limits")
-        assert names.index("state", first) > first  # switched back before anything else
+        grasp = calls.index("demo")
+        assert calls[0] == "move" and calls[grasp + 1] == "move"  # every move runs under "move", the grasp not
 
 
 def test_a_gripper_still_closing_on_nothing_is_not_a_grasp():

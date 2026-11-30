@@ -467,3 +467,37 @@ def test_an_item_in_the_empty_tray_photo_blocks_recording_until_it_is_retaken(tm
     retaken.log = take_out_first
     session(retaken)
     assert retaken.episodes["begun"] == 1
+
+
+def test_an_episode_counts_as_soon_as_it_ends_and_a_discard_takes_it_back(tmp_path):
+    world = World([("READY", "metal", (300, 200)), ("READY", "discard", None), ("READY", "stop", None)],
+                  dino="metal")
+    seen, original = {}, world.log
+
+    def log(event, **data):
+        original(event, **data)
+        if event == "phase" and data["phase"] in ("PLACE", "STOPPING"):  # right after the episode; after discard
+            seen[data["phase"]] = (dict(world.status.item_counts), world.status.counts["metal"], world.status.session)
+    world.log = log
+    world.run(tmp_path)
+    assert seen["PLACE"] == ({"m01": 1}, 1, 1)  # counted before the next item starts
+    assert seen["STOPPING"] == ({}, 0, 0)
+
+
+def test_scripted_moves_are_fast_and_the_episode_keeps_the_demonstration_limits(tmp_path):
+    class Limited(World):
+        def limits(self, name):
+            self.events.append(("limits", {"name": name}))
+
+    world = Limited([("READY", "metal", (300, 200)), ("READY", "stop", None)], dino="metal")
+    world.run(tmp_path)
+    steps = [d["phase"] if e == "phase" else d["name"] for e, d in world.events if e in ("phase", "limits")]
+    current, during = None, {}
+    for step in steps:
+        if step in ("move", "demo"):
+            current = step
+        else:
+            during.setdefault(step, set()).add(current)
+    assert during["RECORDING"] == {"demo"}  # the episode: as the pipeline runs the pick model
+    after = steps[steps.index("PLACE"):]
+    assert next(s for s in after if s in ("move", "demo")) == "move"  # the moves after it: fast again

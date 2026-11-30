@@ -42,6 +42,7 @@ from motor_state import Normaliser, read_extras  # noqa: E402
 from pick_dataset import DatasetError, DatasetRecorder, open_dataset  # noqa: E402
 from pick_session import Commands, PickSession, PickStore, Status  # noqa: E402
 from safe_disconnect import release  # noqa: E402
+from servo_limits import ServoLimits, make_profiles, move_step  # noqa: E402
 
 # Importing lerobot_wide_fov patches lerobot as for every other run on the arm: full-FOV camera
 # capture, follower speed limits (SERVO_* env vars), staggered torque-on.
@@ -67,8 +68,9 @@ class EventLog:
 class Follower:
     """The follower as the session sees it: degrees and camera frames, register telemetry."""
 
-    def __init__(self, robot, log):
+    def __init__(self, robot, log, profiles: dict | None = None):
         self.robot, self.log = robot, log
+        self.limits = ServoLimits(robot, profiles or {})  # fast scripted moves, the demos' limits while recording
 
     def observe(self) -> dict:  # a camera that drops off USB is opened again (camera_reconnect.py)
         return camera_reconnect.observe(self.robot, self.log, lambda: retry(self.robot.get_observation))
@@ -97,8 +99,8 @@ def main():
 
     recording = load_yaml(args.config)
     config = load_yaml(PROJECT_ROOT / recording["box_pipeline"])
-    config["motion"].update(recording.get("motion") or {})  # the recorder's own pace for hover, place and home
-    config["motion"]["lag_deg"] = 0.8 * args.max_step  # paced motion: stay inside the follower's step limit
+    config["motion"].update(recording.get("motion") or {})  # the recorder's own pace, if it sets one
+    config["motion"]["lag_deg"] = 0.8 * move_step(config["motion"], args.max_step)  # paced: inside the step limit
     device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
     try:
         poses = load_poses(PROJECT_ROOT / config["poses"], REQUIRED_POSES)
@@ -185,7 +187,7 @@ def run(args, recording, config, poses, log, robot, teleop, detector, embedder, 
                       lambda path, rgb: cv2.imwrite(str(path), cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)),
                       lambda path: cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2RGB))
     status, commands, stop = Status(), Commands(), threading.Event()
-    session = PickSession(Follower(robot, log), Leader(teleop, recording["start"].get("leader_gripper_torque", 40),
+    session = PickSession(Follower(robot, log, make_profiles(config["motion"], args.max_step)), Leader(teleop, recording["start"].get("leader_gripper_torque", 40),
                                   recording["start"].get("drive_leader_gripper", True)), detector, embedder, check, door, recorder, store, poses,
                           config, recording, Hooks(log), commands, status, should_stop=stop.is_set,
                           paused=estop.is_active, registry=registry)

@@ -1,7 +1,7 @@
 """The object library column of the pick recorder's panel (scripts/run/pick_panel.py).
 
 Every training object of objects/train as a tile: its picture, name, id and how many records it has
-against its target (N/3). Clicking a tile chooses it: the next Metal / Plastic / Pick other / Save other
+against its target (1/3, then 3 ✓, 5 ✓: recording past the target is fine). Clicking a tile chooses it: the next Metal / Plastic / Pick other / Save other
 record is of that object (mandatory: without a choice the session refuses). Below the tiles,
 Add new object: the object now on the tray becomes a new library entry of the chosen type, with its
 picture taken by the front camera, and is chosen at once. Held-out objects (objects/test) are never
@@ -41,17 +41,19 @@ def library_items(registry: Registry, filter_name: str = "All") -> list[Item]:
 
 
 def count_text(item: Item, counts: dict) -> tuple[str, str]:
+    """'1/3' until the object's target, then '3 ✓', '5 ✓': more records than the target are welcome."""
     n = int(counts.get(item.id, 0))
-    color = DONE if n >= item.target else PARTLY if n else NONE
-    return f"{n}/{item.target}" + (" ✓" if n >= item.target else ""), color
+    if n >= item.target:
+        return f"{n} ✓", DONE
+    return f"{n}/{item.target}", PARTLY if n else NONE
 
 
 def summary(registry: Registry, counts: dict) -> str:
+    """'40 objects · 12 at target · 57 records': every record counts, also past an object's target."""
     items = registry.train_items()
     done = sum(int(counts.get(it.id, 0)) >= it.target for it in items)
-    records = sum(min(int(counts.get(it.id, 0)), it.target) for it in items)
-    goal = sum(it.target for it in items)
-    return f"{len(items)} objects · {done} done · {records}/{goal} records"
+    records = sum(int(counts.get(it.id, 0)) for it in items)
+    return f"{len(items)} objects · {done} at target · {records} records"
 
 
 class LibraryView:

@@ -131,11 +131,13 @@ _original_follower_configure = SOFollower.configure
 
 def _follower_configure(self: SOFollower) -> None:
     _original_follower_configure(self)
-    for motor in self.bus.motors:
-        if SERVO_ACCELERATION is not None:
-            self.bus.write("Acceleration", motor, int(SERVO_ACCELERATION))
-        if SERVO_MAX_VELOCITY_DEG is not None:
-            self.bus.write("Goal_Velocity", motor, round(float(SERVO_MAX_VELOCITY_DEG) * STEPS_PER_DEGREE))
+    # sync_write: no reply, so a servo in overload (a gripper still squeezing something) cannot fail it
+    # (servo_limits.py); the values are the same for every motor
+    motors = list(self.bus.motors)
+    if SERVO_ACCELERATION is not None:
+        self.bus.sync_write("Acceleration", dict.fromkeys(motors, int(SERVO_ACCELERATION)))
+    if SERVO_MAX_VELOCITY_DEG is not None:
+        self.bus.sync_write("Goal_Velocity", dict.fromkeys(motors, round(float(SERVO_MAX_VELOCITY_DEG) * STEPS_PER_DEGREE)))
     print(f"Follower motion limits: acceleration={SERVO_ACCELERATION}, max_velocity={SERVO_MAX_VELOCITY_DEG} deg/s")
 
 
