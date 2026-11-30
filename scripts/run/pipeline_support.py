@@ -42,26 +42,34 @@ class EventLog:
 
 
 class Display:
-    """Front image with boxes and the pipeline state in a Rerun viewer (--display)."""
+    """Wrist image, front image with boxes and the pipeline state in a Rerun viewer (--display)."""
 
-    def __init__(self, enabled: bool, ignore_regions):
+    def __init__(self, enabled: bool, tray_region):
         self.enabled = enabled
         if enabled:
             import rerun as rr
+            import rerun.blueprint as rrb
 
             self.rr = rr
             rr.init("cleany_pipeline", spawn=True)
-            rr.log("front/ignored", rr.Boxes2D(array=[list(r) for r in ignore_regions],
-                                              array_format=rr.Box2DFormat.XYXY, colors=[(128, 128, 128)],
-                                              labels=["bin"] * len(ignore_regions)), static=True)
+            # A fixed layout: without one Rerun guesses, and keeps views of earlier runs around
+            rr.send_blueprint(rrb.Blueprint(rrb.Horizontal(
+                rrb.Spatial2DView(origin="wrist/image", name="wrist"),
+                rrb.Vertical(rrb.Spatial2DView(origin="front/image", name="front"),
+                             rrb.TextLogView(origin="state", name="state")))))
+            # under front/image, so Rerun draws the boxes on the picture, not in views of their own
+            rr.log("front/image/tray", rr.Boxes2D(array=[list(tray_region)], array_format=rr.Box2DFormat.XYXY,
+                                                  colors=[(128, 128, 128)], labels=["tray"]), static=True)
 
-    def show(self, frame_rgb, detections, state: str):
+    def show(self, frame_rgb, detections, state: str, wrist_rgb=None):
         if not self.enabled:
             return
         rr = self.rr
         rr.log("front/image", rr.Image(frame_rgb).compress(jpeg_quality=80))
+        if wrist_rgb is not None:  # no wrist camera in --dry-run
+            rr.log("wrist/image", rr.Image(wrist_rgb).compress(jpeg_quality=80))
         colors = {"metal": (60, 120, 255), "plastic": (60, 220, 60)}  # anything else: grey
-        rr.log("front/detections", rr.Boxes2D(
+        rr.log("front/image/detections", rr.Boxes2D(
             array=[d["box"] for d in detections], array_format=rr.Box2DFormat.XYXY,
             labels=[f"{d['class']} {d['conf']:.2f}" for d in detections],
             colors=[colors.get(d["class"], (160, 160, 160)) for d in detections]))

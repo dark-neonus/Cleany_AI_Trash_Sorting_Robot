@@ -230,7 +230,7 @@ def main():
     if grasper is None:
         grasper = ScriptedGrasper(poses, config["motion"])
 
-    display = Display(args.display, [config["trigger"]["tray_region"]])
+    display = Display(args.display, config["trigger"]["tray_region"])
     recorder = None
     if args.record_dir is not None:
         from pipeline_recording import Recorder, render
@@ -243,7 +243,7 @@ def main():
     def on_frame(obs, mode, detections=None, state=""):
         label = state.split()[0] if state else "WAIT"
         shown = [{k: d[k] for k in ("class", "conf", "box")} for d in detections or []]
-        display.show(obs["front"], shown, state or mode)
+        display.show(obs["front"], shown, state or mode, obs.get("wrist"))
         if recorder is not None:
             recorder.add(obs["front"], obs.get("wrist"), label if mode == "yolo" else f"{mode} {label}", shown)
 
