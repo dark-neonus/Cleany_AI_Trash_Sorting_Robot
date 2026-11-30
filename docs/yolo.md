@@ -11,7 +11,7 @@ setup (`setupv2`, metal and plastic classes) and are to be retrained on the box'
 
 | | |
 | --- | --- |
-| Weights | Hub: [`cleany-ai/setupv2_yolo_20261020_2008`](https://huggingface.co/cleany-ai/setupv2_yolo_20261020_2008) (`best.pt`, 5 MB), `yolo` in [config/default.yaml](../config/default.yaml) |
+| Weights | Hub: [`cleany-ai/setupv2_yolo_20261020_2008`](https://huggingface.co/cleany-ai/setupv2_yolo_20261020_2008) (`best.pt`, 5 MB). Since 2026-11-30 `yolo` in [config/default.yaml](../config/default.yaml) is the box's one-class detector (below) |
 | Data | the old setup's labelled frames (`cleany-ai/cleany_yolo_frames`: one item per frame, 100 first frames of recorded episodes plus extra frames before the arm reaches the item) |
 | Limits | It has seen ~20 different items on another table. New cans and bottles, especially crumpled transparent ones, may be missed: retrain on the box's frames. |
 

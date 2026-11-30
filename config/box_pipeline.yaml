@@ -38,7 +38,8 @@ classifier:
   yolo_min_conf: 0.6
 
 grasp:
-  model: null               # pick model (Hub repo or pretrained_model folder); null: --grasp scripted only
+  model: cleany-ai/setupv3_act_dino_pick_20261130_0210  # pick model for --grasp policy (Hub repo or pretrained_model
+                            # folder; GRASP_MODEL overrides it): the pilot, 32 episodes, first grasps on the arm 2026-11-30
   task: "Pick up the item"
   policy_start_gripper: 30  # pick model only: gripper at hover (0-100), as start.hover_gripper in pick_recording.yaml
   policy_n_action_steps: null  # pick model only: n = run the model every n-th step and play its chunk in between

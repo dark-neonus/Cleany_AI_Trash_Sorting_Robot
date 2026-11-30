@@ -7,10 +7,154 @@ model); every other move is a scripted motion between named poses, driven by a s
 doors. Built with [LeRobot](https://github.com/huggingface/lerobot) from
 [`ucu-ai-course/project-template`](https://github.com/ucu-ai-course/project-template).
 
+## Cheatsheet
+
+From the repository root, after `make setup` and `.venv/bin/hf auth login`. Each block has a copy button.
+Stop anything that moves the arm with `exit` + Enter or Ctrl+C (the arm goes home first); the red
+emergency stop window releases the torque. Details: [docs/scripts.md](docs/scripts.md).
+
+**Before a session**: latest code, and the dataset from the Hub (one person records at a time)
+
+```bash
+git pull && scripts/dataset/sync.sh pull pick
+```
+
+### Record the pick dataset
+
+Recorder panel: the leader arm teleoperates, an episode ends by itself once the item is lifted
+
+```bash
+scripts/dataset/record_pick.sh
+```
+
+Same, without the drop doors (empty the tray by hand)
+
+```bash
+scripts/dataset/record_pick.sh --door none
+```
+
+Upload what was recorded (do it right after the session)
+
+```bash
+scripts/dataset/sync.sh push pick
+```
+
+Episode counts, local and on the Hub
+
+```bash
+scripts/dataset/sync.sh status
+```
+
+No held-out object in the data, and a report of what is recorded
+
+```bash
+scripts/tools/check_split.sh && scripts/tools/data_report.sh
+```
+
+Watch an episode (here 9)
+
+```bash
+scripts/dataset/view.sh pick 9
+```
+
+### Run the sorting pipeline
+
+Full pipeline on the arm: pick model, doors, video in `recordings/`, live view in Rerun
+
+```bash
+scripts/run/run_box_pipeline.sh --recording true --grasp policy --display
+```
+
+Same without the drop doors (items that cannot be sorted wait for your hand)
+
+```bash
+scripts/run/run_box_pipeline.sh --recording true --grasp policy --door none --display
+```
+
+A different pick model (a Hub repo or a `pretrained_model` folder)
+
+```bash
+env GRASP_MODEL=cleany-ai/<model> scripts/run/run_box_pipeline.sh --recording true --grasp policy --display
+```
+
+No arm: simulated arm and doors on the front camera
+
+```bash
+scripts/run/run_box_pipeline.sh --recording false --dry-run --display
+```
+
+### Train and publish
+
+Pick model on a Kaggle T4 (uses the local dataset), then download the result into `outputs/train/`
+
+```bash
+.venv/bin/python scripts/train/kaggle/launch.py
+```
+
+```bash
+.venv/bin/python scripts/train/kaggle/fetch.py
+```
+
+Pick model on this machine (50k steps; `exit` + Enter saves and stops, `--resume` continues)
+
+```bash
+scripts/train/train_act_dino.sh pick
+```
+
+Upload the latest run to the Hub, then put its repo in `grasp.model` of `config/box_pipeline.yaml`
+
+```bash
+env POLICY=act_dino scripts/train/upload_model.sh pick
+```
+
+Rebuild the DINO material gallery from the recorded crops (prints the accuracy per `max_distance`)
+
+```bash
+scripts/tools/build_gallery.sh --crops data/pick/items/crops
+```
+
+Retrain the item detector on the box frames (result in `outputs/yolo/<job>/weights/best.pt`)
+
+```bash
+env DATASET=pick scripts/yolo/train.sh
+```
+
+### Arm, poses and cameras
+
+Captured poses and whether they look right (no arm needed)
+
+```bash
+scripts/tools/capture_poses.sh --list
+```
+
+Capture the poses again (the follower follows the leader; Enter stores a pose)
+
+```bash
+scripts/tools/capture_poses.sh
+```
+
+Move the arm through every pose and back home (box empty)
+
+```bash
+scripts/tools/show_poses.sh walk
+```
+
+Teleoperate the follower with the leader arm
+
+```bash
+scripts/teleop/run_teleop.sh
+```
+
+Fix camera exposure and white balance after the light or a camera moved
+
+```bash
+scripts/tools/tune_cameras.sh
+```
+
 > [!note] Status
-> The state machine, classifier, recorder and all tools are done and tested; the dry run on recorded video is
-> checked. **It has not run on the arm yet, and the pick model is not trained yet**: its dataset is being
-> recorded (6 test episodes so far). The earlier open-table setup (setup v2, two ACT policies, one per
+> The whole pipeline runs on the arm: on 2026-11-30 the pilot pick model
+> (`setupv3_act_dino_pick_20261130_0210`, 32 episodes) grasped and sorted plastic bottles; it still misses on
+> crushed cans. The pick dataset is being recorded towards the pilot's 60 episodes ([plan](docs/collection-plan.md)). The earlier open-table setup (setup v2, two ACT policies, one per
 > material) is not part of this repository any more; its datasets and models stay on the
 > [Hub](https://huggingface.co/cleany-ai) and in git history.
 
@@ -95,7 +239,7 @@ With the hardware plugged in (follower and leader arms, front and wrist cameras,
 ```bash
 scripts/tools/capture_poses.sh             # once per setup: the arm's named poses
 scripts/dataset/record_pick.sh             # record the pick dataset, with a panel
-scripts/run/run_box_pipeline.sh --recording true --display   # the box pipeline (scripted grasp until the pick model exists)
+scripts/run/run_box_pipeline.sh --recording true --grasp policy --display   # the box pipeline with the pick model
 ```
 
 Everything is in [Commands](#commands) below.

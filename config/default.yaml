@@ -8,9 +8,10 @@
 # scripts/yolo/train.sh (YOLO), scripts/config/augmentation.json.
 
 models:
-  # Item detector of the box pipeline (its boxes only; the class is ignored) and for pre-labelling new frames.
-  # Trained on the setupv2 frames; to be retrained on data/pick/items/yolo for this box.
-  yolo: cleany-ai/setupv2_yolo_20261020_2008/best.pt
+  # Item detector of the box pipeline and the pick recorder (its boxes only; one class, `item`).
+  # Trained on the box's own frames (data/pick/items/yolo, 41 frames, 2026-11-29); retrain as frames are recorded.
+  # The old open-table detector with material classes: cleany-ai/setupv2_yolo_20261020_2008/best.pt
+  yolo: cleany-ai/setupv3_yolo_20261129_2318/best.pt
   # Kaggle-only YOLO: the starting point scripts/yolo/train.sh fine-tunes
   yolo_base: cleany-ai/yolo_kaggle_garbage_20261016_2356/best.pt
 
