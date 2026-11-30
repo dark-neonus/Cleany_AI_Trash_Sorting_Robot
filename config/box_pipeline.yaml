@@ -30,7 +30,7 @@ classifier:
   fallback_backbone: facebook/dinov2-with-registers-small  # used when the backbone cannot be loaded
   gallery: models/dino/gallery.npz  # scripts/tools/build_gallery.sh
   k: 5
-  max_distance: 0.35        # UNCALIBRATED: farther than this from every known crop -> other
+  max_distance: 0.5         # farther than this from every known crop -> other (33 box crops, 2026-11-29; preliminary)
   min_margin: 0.03          # UNCALIBRATED: metal and plastic closer than this to each other -> other
   crop_pad: 0.15
   yolo_min_conf: 0.6

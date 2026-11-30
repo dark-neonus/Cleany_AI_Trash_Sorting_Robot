@@ -31,6 +31,20 @@ Run Python from `.venv` with `export YOLO_AUTOINSTALL=false` (`train.sh` sets it
 Ultralytics may install an OpenCV that breaks LeRobot's. `python scripts/common/models.py yolo`
 prints the local path of the weights (downloading them on first use).
 
+### The box detector (one class, `item`)
+
+Trained on the pick recorder's own frames (`data/pick/items/yolo`):
+
+```bash
+scripts/dataset/sync.sh pull pick
+DATASET=pick scripts/yolo/train.sh
+YOLO_MODEL=outputs/yolo/<job>/weights/best.pt scripts/run/run_box_pipeline.sh --recording false --dry-run --display
+```
+
+Pilot weights (41 frames, 2026-11-29): [`cleany-ai/setupv3_yolo_20261129_2318`](https://huggingface.co/cleany-ai/setupv3_yolo_20261129_2318),
+used with `YOLO_MODEL=$(.venv/bin/hf download cleany-ai/setupv3_yolo_20261129_2318 best.pt)`.
+It has no material classes, so it does not work with `classifier.type: yolo`.
+
 ### Retrain it
 
 The labelled frames live in `yolo/frames/` (not in git) and are shared as the private Hub
