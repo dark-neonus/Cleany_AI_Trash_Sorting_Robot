@@ -176,7 +176,8 @@ results, slips, drops. With `--recording true`, `showcase.mp4` shows the state t
 - **Target.** The sortable item with the most free space around it; items overlapping another
   box, or that failed 3 times, are left to the doors.
 - **Grasp check.** Both for 0.3 s: the measured gripper stays over 4° above the commanded one
-  (fingers blocked by the item), and the lift joint has come back 8° from its lowest point of
+  while the fingers stand (nearly) still, under 25 deg/s (blocked by the item: a gripper still closing
+  trails its command by ~20° with nothing in it), and the lift joint has come back 8° from its lowest point of
   the attempt (lifted). Timeout 20 s: the gripper opens over the tray and it counts as a try.
 - **Carry.** The gripper is commanded 3° past where it closed on the item, not fully closed, so
   the servo does not stall. Closing 6° further means the item slipped: home, re-detect.

@@ -410,7 +410,8 @@ class BoxPipeline:
         """The grasper until the grasp check holds (True) or the timeout (False)."""
         g, cls = self.cfg["grasp"], self.target.cls
         self.grasper.reset(self.joints(self.observe()) | {GRIPPER: self.command[GRIPPER]})
-        check = GraspCheck(self.poses["hover"], g["blocked_deg"], g["lift_joint"], g["lift_deg"], g["hold_s"])
+        check = GraspCheck(self.poses["hover"], g["blocked_deg"], g["lift_joint"], g["lift_deg"], g["hold_s"],
+                           g.get("still_deg_s", 25.0))
         started = self.clock.now()
         while self.clock.now() - started < g["timeout_s"]:
             began = self.clock.now()

@@ -15,7 +15,9 @@ dataset:
 
 episode:
   timeout_s: 20
-  warn_after_s: 10          # the pipeline gives the pick model grasp.timeout_s (10 s): slower demos teach a slow grasp
+  warn_after_s: 14          # the pick model replays demos at ~0.7x (20 Hz): longer ones do not fit grasp.timeout_s (20 s)
+  end_hold_s: 0.6           # end_on_grasp: the grasp check must hold this long (the pipeline: grasp.hold_s, 0.3), so a
+                            # regrasp is not cut short; long episodes with retries are fine
   end_on_grasp: true        # end when the box pipeline's grasp check holds (fingers blocked + arm lifted)
 
 start:

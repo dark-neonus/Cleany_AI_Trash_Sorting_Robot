@@ -90,7 +90,8 @@ and you press **Retake empty tray** (E); press it too after the light or the set
    leader and **push it**: the moment it moves 3°, its torque goes off and recording starts
    (or press **Space**). **Esc** cancels: back home, nothing recorded.
 4. **RECORDING.** Lower, grasp, lift. It ends by itself once the item is lifted, with the box
-   pipeline's own grasp check (fingers blocked by the item and arm back up 8°), or on **Space**,
+   pipeline's own grasp check (fingers blocked by the item and standing still, arm back up 8°, both
+   for `episode.end_hold_s`, 0.6 s); a regrasp can be recorded in the same episode, or on **Space**,
    or after 20 s. The bar turns orange after 10 s: the pipeline gives the model 10 s to grasp,
    and a model copies the pace of its demos. **Backspace** throws the episode away.
 5. **PLACE, HOME.** Let go of the leader: both arms carry the item to `transit`, high above the

@@ -28,6 +28,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(PROJECT_ROOT / "scripts" / "common"), str(PROJECT_ROOT / "scripts" / "run")]
 import arm_estop  # noqa: E402
+import camera_reconnect  # noqa: E402
 import clamp_log  # noqa: E402
 import estop  # noqa: E402
 from box_logic import REQUIRED_POSES, load_poses, load_yaml  # noqa: E402
@@ -66,11 +67,11 @@ class EventLog:
 class Follower:
     """The follower as the session sees it: degrees and camera frames, register telemetry."""
 
-    def __init__(self, robot):
-        self.robot = robot
+    def __init__(self, robot, log):
+        self.robot, self.log = robot, log
 
-    def observe(self) -> dict:
-        return retry(self.robot.get_observation)
+    def observe(self) -> dict:  # a camera that drops off USB is opened again (camera_reconnect.py)
+        return camera_reconnect.observe(self.robot, self.log, lambda: retry(self.robot.get_observation))
 
     def send(self, action: dict):
         retry(self.robot.send_action, action)  # through arm_estop's guard
@@ -184,7 +185,7 @@ def run(args, recording, config, poses, log, robot, teleop, detector, embedder, 
                       lambda path, rgb: cv2.imwrite(str(path), cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)),
                       lambda path: cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2RGB))
     status, commands, stop = Status(), Commands(), threading.Event()
-    session = PickSession(Follower(robot), Leader(teleop, recording["start"].get("leader_gripper_torque", 40),
+    session = PickSession(Follower(robot, log), Leader(teleop, recording["start"].get("leader_gripper_torque", 40),
                                   recording["start"].get("drive_leader_gripper", True)), detector, embedder, check, door, recorder, store, poses,
                           config, recording, Hooks(log), commands, status, should_stop=stop.is_set,
                           paused=estop.is_active, registry=registry)

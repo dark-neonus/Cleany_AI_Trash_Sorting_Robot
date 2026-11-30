@@ -46,6 +46,8 @@ grasp:
                             # (2026-11-30); null: the model's own setting (ensembling, a pass every step, ~22 Hz)
   timeout_s: 20             # demos take 4-13 s at 30 Hz; the pick model runs at about 15 Hz (2026-11-30)
   hold_s: 0.3               # grasp check must hold this long
+  still_deg_s: 25           # blocked counts only while the fingers move slower than this: the follower's gripper trails a
+                            # squeeze by ~21 deg while closing, which ended regrasps in the recorder (soft bottle: 10-16)
   blocked_deg: 4            # measured gripper this far above the commanded one: fingers blocked
   lift_joint: shoulder_lift.pos
   lift_deg: 8               # raised: lift joint back this far from its lowest point of the attempt
