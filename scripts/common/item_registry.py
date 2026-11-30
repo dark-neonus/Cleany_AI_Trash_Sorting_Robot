@@ -306,7 +306,7 @@ def check_split(reg: Registry, records: list[dict], crops: Path | None = None, y
             item = reg.resolve(time, frame.get("item") or "") or reg.held_out(frame.get("item") or "")
             if item is not None and item.split == "test":
                 problems.append(f"YOLO frame {frame['image']} is held-out item {item.id}")
-    for group in sorted(set(gallery_groups or [])):
+    for group in sorted(set([] if gallery_groups is None else gallery_groups)):
         name = str(group).split("/", 1)[-1]
         item = reg.by_name(name) or reg.held_out(name)
         if item is not None and item.split == "test":
