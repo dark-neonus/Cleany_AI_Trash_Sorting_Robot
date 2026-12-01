@@ -5,7 +5,7 @@ set -e
 #   <HF_NAMESPACE>/<SETUP_NAME>_act_<model>_<YYYYmmdd_HHMM>
 # where the timestamp is when the checkpoint's last training step finished.
 #
-# Usage: scripts/train/upload_model.sh <pick> [run_dir] [--checkpoint STEP] [--dry-run]
+# Usage: scripts/train/upload_model.sh <pick|pick_v2> [run_dir] [--checkpoint STEP] [--dry-run]
 #   scripts/train/upload_model.sh pick                       # last checkpoint of the latest run
 #   scripts/train/upload_model.sh pick outputs/train/act_pick_20261020_1400 --checkpoint 50000
 #   scripts/train/upload_model.sh pick --dry-run             # show what would be uploaded

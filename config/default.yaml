@@ -14,6 +14,8 @@ models:
   # Trained on the box's own frames (data/pick/items/yolo); retrain as frames are recorded.
   # The old open-table detector with material classes: cleany-ai/setupv2_yolo_20261020_2008/best.pt
   yolo: latest
+  # The v2 detector (trained on data/pick_v2/items/yolo, <setup>_yolo_v2_...): YOLO_KIND=yolo_v2 in the scripts
+  yolo_v2: latest
   # Kaggle-only YOLO: the starting point scripts/yolo/train.sh fine-tunes
   yolo_base: cleany-ai/yolo_kaggle_garbage_20261016_2356/best.pt
 
@@ -21,5 +23,8 @@ datasets:
   # LeRobot datasets: scripts/dataset/sync.sh (names from scripts/config/datasets.sh)
   pick: cleany-ai/cleany_pick
   pick_items: cleany-ai/cleany_pick_items
+  # v2 (2026-12-02): start positions, the item's raw box and the drop mechanism's centre per frame
+  pick_v2: cleany-ai/cleany_pick_v2
+  pick_v2_items: cleany-ai/cleany_pick_v2_items
   # Labelled front-camera frames of the old setup for YOLO (setupv2), plus the unseen test photo (test/)
   yolo_frames: cleany-ai/cleany_yolo_frames

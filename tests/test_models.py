@@ -18,3 +18,12 @@ def test_newest_of_the_current_setup():
 
 def test_no_model_of_a_setup():
     assert newest(REPOS, "pick", "setupv4") is None
+
+
+def test_v2_models_are_a_family_of_their_own():
+    repos = [*REPOS, "cleany-ai/setupv3_yolo_v2_20261203_1000", "cleany-ai/setupv3_act_dino_pick_v2_20261204_0300"]
+    assert newest(repos, "yolo_v2", "setupv3") == "cleany-ai/setupv3_yolo_v2_20261203_1000"
+    assert newest(repos, "pick_v2", "setupv3") == "cleany-ai/setupv3_act_dino_pick_v2_20261204_0300"
+    # and the v1 `latest` never picks a v2 model, however new
+    assert newest(repos, "yolo", "setupv3") == "cleany-ai/setupv3_yolo_20261201_0900"
+    assert newest(repos, "pick", "setupv3") == "cleany-ai/setupv3_act_pick_20261202_0100"

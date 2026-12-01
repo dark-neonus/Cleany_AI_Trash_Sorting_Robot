@@ -357,7 +357,8 @@ scripts/dataset/record_pick.sh             # panel: both cameras live, item pick
 scripts/tools/contact_sheet.sh             # after a session: one image of every record's crop, to check them
 scripts/tools/check_split.sh               # fails if a held-out item got into the data
 scripts/tools/data_report.sh               # docs/reports/data_<date>.md: records per object, to commit next to a model
-scripts/dataset/sync.sh push pick          # cleany_pick (episodes) + cleany_pick_items (records, registry, crops, YOLO frames)
+scripts/dataset/sync.sh push pick_v2       # cleany_pick_v2 (episodes) + cleany_pick_v2_items (records, registry, crops, YOLO frames, start frames)
+                                           # (pick: the v1 dataset of 2026-11; the test objects' pictures, data/pick_v2/test_images, stay local)
 ```
 
 Options: `--door none` (no drop mechanism: empty the tray by hand), `--max-velocity`, `--acceleration`,
@@ -411,6 +412,7 @@ new frames: [docs/yolo.md](docs/yolo.md).
 scripts/dataset/sync.sh pull pick
 scripts/train/train_act_dino.sh pick --steps=2000     # smoke test
 scripts/train/train_act_dino.sh pick                  # 50k steps
+scripts/train/train_act_dino.sh pick_v2               # dataset v2: start positions, the model is told where the item is
 POLICY=act_dino scripts/train/upload_model.sh pick    # to cleany-ai/setupv3_act_dino_pick_<time>
 ```
 

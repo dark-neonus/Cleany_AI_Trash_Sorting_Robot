@@ -35,6 +35,46 @@ of it is not planned.
   which the cameras often cannot see under the fingers. They exist at inference too. Current and
   load of the other joints mostly reflect gravity, the item's weight, temperature and voltage.
 
+## Dataset v2 (2026-12-02)
+
+The recorder now writes a dataset of its own, **pick_v2** (`cleany-ai/cleany_pick_v2` and `..._items`, local
+`data/pick_v2/`), and the models trained on it are named apart: `<setup>_act_dino_pick_v2_...` and
+`<setup>_yolo_v2_...` (`models.py latest-v2`; `latest` never picks a v2 model). v1 (`pick`) stays as it is and cannot
+be appended to: its features differ. What changed, and why (the pick model missed objects it had grasped before, and
+offline it could not place items in demos it had not seen: 2026-12-01):
+
+* **Hardcoded start positions** instead of random placement. The panel shows the drawing of
+  [assets/start_positions.png](../assets/start_positions.png) (traced in
+  [config/start_positions.yaml](../config/start_positions.yaml)): bottles and cans stand (13 circles) or lie
+  along a line (24), caps have 21 spots. Click where the item is put, or run the **Slideshow**: the chosen position
+  blinks, and after every kept episode the next one comes up (it passes positions that already have their picture;
+  untick *skip recorded* to go through them all). An episode is refused until a position is chosen
+  (`positions.required`). Fewer objects, more variety in shape, the same positions again and again.
+* **The first frame is the object's picture at that position.** It is saved with the kept episode
+  (`data/pick_v2/items/starts/<object>/<position>_front.jpg`, `_wrist.jpg`) and shown under the drawing when that
+  object and position are chosen again ("No Image recorded yet" otherwise). A discarded episode takes it away and brings
+  back the one it replaced. These are the static images ACT is checked on: the start frames of its demos.
+* **Test objects are in the panel, marked TEST, and get pictures only.** Choosing one and a position, **Record image**
+  [I] saves both cameras' picture with the arm at home (no movement, no episode; the episode buttons refuse it) to
+  `data/pick_v2/test_images/<object>/<position>_front.jpg, _wrist.jpg` with a line in `manifest.jsonl`. They are never
+  trained on and stay local (they are not in the items repo). **Add new object** has a *train* (default) / *TEST*
+  choice: a test object goes to `objects/test/`.
+* **Where the item is, raw.** Every frame of an episode carries `observation.item_box` (the item's YOLO box,
+  x0 y0 x1 y1 in pixels of the 640x480 front image; the tray-change box when YOLO has none, `item_box_from` in the record)
+  and `observation.drop_center` (the centre of the drop mechanism, pixels). Both are constant through an episode: the
+  box found at hover, as the pipeline has it when it starts the model. Nothing relative is stored.
+* **The drop mechanism's centre** is measured from an empty-tray photo ([assets/empty_tray.jpg](../assets/empty_tray.jpg)):
+  the floor of the tray is the two doors, each side of it has two black slits, and the centre is the mean of the corners
+  between them: **(299.0, 329.5)**, `trigger.drop_center` in [box_pipeline.yaml](../config/box_pipeline.yaml)
+  (`scripts/tools/drop_center.py` measures it again if the camera or the mechanism moves; record anew then).
+* **The model gets the item's position.** `scripts/train/train_act_dino.sh pick_v2` trains with `--policy.item_box=true`:
+  at training time (and again at run time) the raw numbers become `observation.environment_state` = box centre
+  minus the mechanism's centre, and the box's width and height, all over half the image size
+  ([item_box.py](../scripts/common/item_box.py), `ItemStateStep` in the policy's processor), which ACT takes as one more
+  token next to the joints and the two images. The pipeline passes the box it starts the grasp on. A v2 model run without it
+  is refused; a v1 model is unchanged.
+* **Same start gripper** for demos and pipeline (about closed, see below).
+
 ## How to record
 
 ### Once, before the first session
@@ -60,7 +100,7 @@ of it is not planned.
 
 ```bash
 scripts/dataset/sync.sh pull pick        # the shared copy (skip for the first session)
-scripts/dataset/record_pick.sh           # record; appends to data/pick/episodes
+scripts/dataset/record_pick.sh           # record; appends to data/pick_v2/episodes (dataset v2)
 scripts/dataset/sync.sh push pick        # upload
 ```
 

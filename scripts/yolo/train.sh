@@ -8,6 +8,8 @@ set -e
 #   scripts/yolo/train.sh epochs=5            # quick smoke test
 #   BASE=yolo26n.pt scripts/yolo/train.sh epochs=300   # from Ultralytics' COCO base instead
 #   DATASET=pick scripts/yolo/train.sh        # one-class `item` detector on the box frames (data/pick/items/yolo)
+#   DATASET=pick_v2 scripts/yolo/train.sh     # the same on dataset v2's frames (data/pick_v2/items/yolo): the v2 detector,
+#                                             # upload it as <setup>_yolo_v2_<YYYYmmdd_HHMM> (docs/yolo.md)
 #
 # Builds yolo/dataset_cleany/ from the labeled first frames in yolo/frames/ plus the extra
 # frames before the arm reaches the item (extra_frames.py, yolo/frames_extra/), then trains
@@ -29,7 +31,11 @@ require_venv
 export YOLO_AUTOINSTALL=false
 
 DATASET="${DATASET:-old}"
-if [ "$DATASET" = pick ]; then NAME=yolo_pick; else NAME=yolo_cleany; fi
+case "$DATASET" in
+    pick) NAME=yolo_pick ;;
+    pick_v2) NAME=yolo_pick_v2 ;;
+    *) NAME=yolo_cleany ;;
+esac
 JOB_NAME="${JOB_NAME:-${NAME}_$(date +%Y%m%d_%H%M)}"
 BASE="${BASE:-$(python "$PROJECT_ROOT/scripts/common/models.py" yolo_base)}"
 EPOCHS="${EPOCHS:-150}"
@@ -38,6 +44,9 @@ BATCH="${BATCH:-8}"
 if [ "$DATASET" = pick ]; then
     python "$SCRIPT_DIR/prepare_pick_dataset.py"
     DATA="$PROJECT_ROOT/yolo/dataset_pick/dataset.yaml"
+elif [ "$DATASET" = pick_v2 ]; then
+    python "$SCRIPT_DIR/prepare_pick_dataset.py" --frames data/pick_v2/items/yolo --out yolo/dataset_pick_v2
+    DATA="$PROJECT_ROOT/yolo/dataset_pick_v2/dataset.yaml"
 else
     python "$SCRIPT_DIR/extra_frames.py"
     python "$SCRIPT_DIR/prepare_dataset.py"

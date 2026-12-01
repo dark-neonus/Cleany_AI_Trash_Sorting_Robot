@@ -3,7 +3,7 @@ set -e
 
 # Train the ACT model of one material on its local dataset.
 #
-# Usage: scripts/train/train_act.sh <pick> [extra lerobot-train args...]
+# Usage: scripts/train/train_act.sh <pick|pick_v2> [extra lerobot-train args...]
 #        scripts/train/train_act.sh <pick> --resume [run_dir] [extra lerobot-train args...]
 #   scripts/train/train_act.sh pick --steps=2000     # quick smoke test
 #   scripts/train/train_act.sh pick --resume         # continue the latest act_pick_* run
@@ -28,6 +28,17 @@ resolve_dataset "$1"
 shift
 require_venv
 POLICY="${POLICY:-act}"
+
+# pick_v2 records where the item is (raw box and the drop mechanism's centre): act_dino turns it into the
+# item's position relative to the mechanism and gives it to the model (scripts/common/item_box.py)
+POLICY_ARGS=()
+if [ "$MODEL" = "pick_v2" ]; then
+    if [ "$POLICY" != "act_dino" ]; then
+        echo "Error: the item position input of pick_v2 needs act_dino: scripts/train/train_act_dino.sh pick_v2"
+        exit 1
+    fi
+    POLICY_ARGS+=(--policy.item_box=true)
+fi
 
 if [ "$1" = "--resume" ]; then
     shift
@@ -89,6 +100,7 @@ python "$PROJECT_ROOT/scripts/common/train_with_controls.py" \
   --policy.type="$POLICY" \
   --policy.device=cuda \
   --policy.push_to_hub=false \
+  "${POLICY_ARGS[@]}" \
   --dataset.repo_id="$DATASET_REPO_ID" \
   --dataset.root="$DATASET_ROOT" \
   "${AUGMENT_ARGS[@]}" \

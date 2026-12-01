@@ -223,8 +223,8 @@ def main():
         poses = dry_run_poses()
 
     grasp_model = args.grasp_model or config["grasp"].get("model")
-    if args.grasp == "policy" and grasp_model == "latest":
-        grasp_model = latest("pick")
+    if args.grasp == "policy" and grasp_model in ("latest", "latest-v2"):
+        grasp_model = latest("pick_v2" if grasp_model == "latest-v2" else "pick")
     if args.grasp == "policy" and not grasp_model:
         sys.exit("Error: --grasp policy needs a pick model: --grasp-model <repo|folder> or grasp.model in the config")
 

@@ -23,7 +23,8 @@ set -e
 #   Anything else goes to box_pipeline.py (e.g. --display, --grasp-model <repo>, --device cpu).
 #
 # Settings: config/box_pipeline.yaml. Poses: config/poses.yaml (scripts/tools/capture_poses.sh).
-# Model env overrides: YOLO_MODEL (.pt), GRASP_MODEL (Hub repo or pretrained_model folder).
+# Model env overrides: YOLO_MODEL (.pt), GRASP_MODEL (Hub repo or pretrained_model folder; `latest-v2`: the newest v2
+# pick model), YOLO_KIND=yolo_v2 (the v2 detector). A v2 pick model is told where the item is (item_box.py).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -33,7 +34,7 @@ source "$PROJECT_ROOT/scripts/config/hardware.sh"
 require_venv
 export YOLO_AUTOINSTALL=false  # an ultralytics auto-install breaks lerobot's opencv
 
-YOLO_MODEL="${YOLO_MODEL:-$(python "$PROJECT_ROOT/scripts/common/models.py" yolo)}"
+YOLO_MODEL="${YOLO_MODEL:-$(python "$PROJECT_ROOT/scripts/common/models.py" "${YOLO_KIND:-yolo}")}"
 
 parse_motion_flags "$@"
 DRY_RUN=false

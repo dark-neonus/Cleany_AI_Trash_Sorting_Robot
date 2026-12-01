@@ -251,6 +251,15 @@ ran at 28 Hz but the arm twitched and oscillated, so it is off (`null`).
 The dataset names are still per material (`metal`, `plastic`); the hover-start pick dataset for
 all materials does not exist yet. What it will record and train on: [pick-dataset.md](pick-dataset.md).
 
+### v2 pick models: told where the item is
+
+A model trained on dataset v2 (`scripts/train/train_act_dino.sh pick_v2`, [pick-dataset.md](pick-dataset.md#dataset-v2-2026-12-02))
+has an item-position input. When the pipeline starts the grasp (`grasper.reset`) it hands the model the box of the target
+item (the one it chose to pick, in 640x480 pixels) and `trigger.drop_center`, the same raw numbers the recorder stored;
+the model's processor turns them into the item's position relative to the drop mechanism. Nothing to set: the model's own
+config says whether it wants them (`item_box`), and a v1 model is run as before. `--grasp-model latest-v2` (or
+`grasp.model: latest-v2`) takes the newest v2 model; `YOLO_KIND=yolo_v2` the v2 detector.
+
 ## Old-setup check of the classifier
 
 `scripts/tools/build_gallery.sh` on the 160 labelled frames of the old setup (each episode held

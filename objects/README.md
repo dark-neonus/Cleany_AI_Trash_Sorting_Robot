@@ -11,8 +11,8 @@ objects/
 │   ├── thumb.jpg   its picture: cut from a shelf photo, or taken by the recorder (Add new object)
 │   ├── tray.jpg    its crop on the tray, saved the first time it is recorded (shown instead of thumb.jpg)
 │   └── photo.jpg   the full front frame (objects added from the panel only)
-└── test/<id>/      held out: same files, never shown in the panel, refused by the recorder,
-                    pictures never uploaded (scripts/common/items_sync.py)
+└── test/<id>/      held out: same files; shown in the panel (TEST) but no episodes, only Record image at home
+                    (data/pick_v2/test_images); pictures never uploaded (scripts/common/items_sync.py)
 ```
 
 The folder an object is in is its split. To move an object between train and test, move its folder
@@ -55,7 +55,7 @@ behind the front row. When you take them out, add each new flavour with **Add ne
 - **Training object**: in the recorder's panel, put the object on the tray, choose its type, type a
   name (optional), press **Add new object** (N). It is photographed, added to `objects/train/`
   and chosen for the next record.
-- **Test object**: by hand. Make `objects/test/<id>/` with an `item.yaml` (at least `id`, `class`,
+- **Test object**: in the panel too (Add new object, choose *TEST*), or by hand. Make `objects/test/<id>/` with an `item.yaml` (at least `id`, `class`,
   `kind`, `name`, `design`) and a `thumb.jpg` (any photo of it). The recorder will refuse it.
 
 ## Deleting an object

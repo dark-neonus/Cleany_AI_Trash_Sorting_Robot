@@ -6,7 +6,7 @@ set -e
 #
 # Usage: scripts/dataset/sync.sh <push|pull|status> [pick|all] [--force]
 #   scripts/dataset/sync.sh status             # episode counts, local vs Hub, for every model
-#   scripts/dataset/sync.sh push pick          # upload after recording
+#   scripts/dataset/sync.sh push pick          # upload after recording (pick_v2: the v2 dataset, see datasets.sh)
 #   scripts/dataset/sync.sh pull all           # fetch before recording or training
 #
 # Transfers are refused when they would overwrite a copy with more episodes;
@@ -41,8 +41,8 @@ for target in "${TARGETS[@]}"; do
     unset TASK
     resolve_dataset "$target"
     python "$PROJECT_ROOT/scripts/common/dataset_sync.py" "$COMMAND" "$DATASET_REPO_ID" "$DATASET_ROOT" "${FORCE[@]}" || STATUS=1
-    if [ "$target" = "pick" ]; then  # the items side of the pick dataset goes with its episodes
-        python "$PROJECT_ROOT/scripts/common/items_sync.py" "$COMMAND" "$PICK_ITEMS_REPO" "$PICK_ITEMS_ROOT" \
+    if [ -n "$ITEMS_REPO" ]; then  # the items side of the pick datasets goes with their episodes
+        python "$PROJECT_ROOT/scripts/common/items_sync.py" "$COMMAND" "$ITEMS_REPO" "$ITEMS_ROOT" \
             --registry "$PROJECT_ROOT/objects" --registry "$PROJECT_ROOT/config/item_labels.yaml" "${FORCE[@]}" || STATUS=1
     fi
 done

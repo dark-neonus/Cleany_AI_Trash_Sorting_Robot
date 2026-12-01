@@ -86,3 +86,10 @@ on the Hub); the extractor finds them there.
    copy the corrected ones back into `yolo/frames/labels/<frame>.txt`
    (`<class> <cx> <cy> <w> <h>`, normalized to 0–1).
 3. `scripts/yolo/train.sh`.
+
+## The v2 detector
+
+Dataset v2 (docs/pick-dataset.md) has its own frames: `DATASET=pick_v2 scripts/yolo/train.sh` trains on
+`data/pick_v2/items/yolo`. Upload the weights as `cleany-ai/<setup>_yolo_v2_<YYYYmmdd_HHMM>` (`best.pt` in the repo) and use
+them with `YOLO_KIND=yolo_v2 scripts/run/run_box_pipeline.sh ...` / `scripts/dataset/record_pick.sh`; `models.py latest-v2` downloads the
+newest. The v1 detector (`yolo`) is not touched.

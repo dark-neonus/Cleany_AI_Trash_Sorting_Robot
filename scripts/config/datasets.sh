@@ -12,22 +12,26 @@ HF_NAMESPACE="${HF_NAMESPACE:-cleany-ai}"
 SETUP_NAME="${SETUP_NAME:-setupv3}"
 
 # The box pipeline's pick dataset for all materials (recorded with scripts/dataset/record_pick.sh, docs/pick-dataset.md).
-MODELS=(pick)
+# pick_v2 (2026-12-02): hardcoded start positions, the item's raw box and the drop mechanism's centre in every frame;
+# its models are named <setup>_act_dino_pick_v2_... and <setup>_yolo_v2_... (the v1 ones stay as they are).
+MODELS=(pick pick_v2)
 MODELS_USAGE="$(IFS="|"; echo "${MODELS[*]}")"
 
 declare -A MODEL_TASKS=(
     [pick]="Pick up the item"
+    [pick_v2]="Pick up the item"
 )
 
 # The pick dataset is two repos: the episodes (cleany_pick, data/pick/episodes) and the items side
-# (cleany_pick_items, data/pick/items: records, registry, crops, YOLO frames), synced together.
+# (cleany_pick_items, data/pick/items: records, registry, crops, YOLO frames), synced together. Same for pick_v2
+# (cleany_pick_v2, cleany_pick_v2_items; the held-out objects' pictures in data/pick_v2/test_images stay local).
 PICK_ITEMS_REPO="$HF_NAMESPACE/cleany_pick_items"
 PICK_ITEMS_ROOT="$PROJECT_ROOT/data/pick/items"
 
 # Datasets whose positions are normalised (docs/pick-dataset.md), not in degrees: lerobot's
 # record and replay would mix them up with degrees. Usage: refuse_normalised_dataset "<what>"
 refuse_normalised_dataset() {
-    if [ "$MODEL" = "pick" ]; then
+    if [ "$MODEL" = "pick" ] || [ "$MODEL" = "pick_v2" ]; then
         echo "Error: the pick dataset stores normalised positions, not degrees: $1 cannot use it."
         echo "Record it with scripts/dataset/record_pick.sh (see docs/pick-dataset.md)."
         exit 1
@@ -35,7 +39,8 @@ refuse_normalised_dataset() {
 }
 
 # Usage: resolve_dataset <model>
-# Sets MODEL, DATASET_REPO_ID, DATASET_ROOT and TASK (env TASK overrides the default).
+# Sets MODEL, DATASET_REPO_ID, DATASET_ROOT, ITEMS_REPO and ITEMS_ROOT (the pick datasets' items side, else empty)
+# and TASK (env TASK overrides the default).
 resolve_dataset() {
     MODEL="$1"
     if [ -z "$MODEL" ] || [ -z "${MODEL_TASKS[$MODEL]}" ]; then
@@ -44,6 +49,13 @@ resolve_dataset() {
     fi
     DATASET_REPO_ID="$HF_NAMESPACE/cleany_$MODEL"
     DATASET_ROOT="$PROJECT_ROOT/data/cleany_$MODEL"
-    if [ "$MODEL" = "pick" ]; then DATASET_ROOT="$PROJECT_ROOT/data/pick/episodes"; fi
+    ITEMS_REPO="" ITEMS_ROOT=""
+    if [ "$MODEL" = "pick" ]; then
+        DATASET_ROOT="$PROJECT_ROOT/data/pick/episodes"
+        ITEMS_REPO="$PICK_ITEMS_REPO" ITEMS_ROOT="$PICK_ITEMS_ROOT"
+    elif [ "$MODEL" = "pick_v2" ]; then
+        DATASET_ROOT="$PROJECT_ROOT/data/pick_v2/episodes"
+        ITEMS_REPO="$HF_NAMESPACE/cleany_pick_v2_items" ITEMS_ROOT="$PROJECT_ROOT/data/pick_v2/items"
+    fi
     TASK="${TASK:-${MODEL_TASKS[$MODEL]}}"
 }
