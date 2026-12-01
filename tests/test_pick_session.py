@@ -344,6 +344,9 @@ class Stiff(World):
     def command(self, degrees):
         super().command({**degrees, GRIPPER: self.leader[GRIPPER]})
 
+    def run(self, tmp_path, recording=RECORDING):  # the script must not drive it: the follower follows the trigger instead
+        return super().run(tmp_path, {**recording, "start": {**recording["start"], "drive_leader_gripper": False}})
+
     def read(self):
         if self.stop_after and self.phase == "ARMED" and self.clock.t - self.phase_since > self.stop_after:
             self.stop = True
@@ -501,3 +504,10 @@ def test_scripted_moves_are_fast_and_the_episode_keeps_the_demonstration_limits(
     assert during["RECORDING"] == {"demo"}  # the episode: as the pipeline runs the pick model
     after = steps[steps.index("PLACE"):]
     assert next(s for s in after if s in ("move", "demo")) == "move"  # the moves after it: fast again
+
+
+def test_the_recorder_and_the_pipeline_start_the_gripper_the_same_way():
+    """The demos must start as the pick model is started in the pipeline (2026-12-01: 30 vs about closed was a
+    13 deg shoulder lift error offline), and the leader holds that gripper for it."""
+    assert RECORDING["start"]["drive_leader_gripper"] is True
+    assert RECORDING["start"]["hover_gripper"] == CONFIG["grasp"]["policy_start_gripper"]

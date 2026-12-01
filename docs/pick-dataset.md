@@ -143,15 +143,18 @@ once and raises, which ended a session at the start (2026-11-23). Every call the
 either arm is retried up to 4 times ([comm_retry.py](../scripts/common/comm_retry.py)); a call that keeps
 failing still stops the session. The session summary says how many calls needed a retry.
 
-**The leader's gripper is not driven (hardware).** The script moves the leader's arm joints (home, hover,
-place) but not its gripper: that servo is a **12 V** model (Max_Voltage_Limit 14.0 V; the other five are
-7.4 V models, limit 8.0 V) on the leader's 5 V supply, and it cannot move the handle: measured 2026-11-23 it
-stalls at arbitrary angles with almost no current, then reports Overload and Input voltage errors. Plain
-teleoperation is unaffected (your hand moves it). With `start.drive_leader_gripper: false` (the default) the
-leader's gripper stays free. The follower's gripper opens by itself to `start.hover_gripper` (30) on the way
-to hover, and at ARMED it follows your trigger (`start.gripper_follow_step` units a frame), so it is where the
-trigger is when the episode starts: no snap, and nothing for you to match. To make the leader hold its gripper
-again, fit a 7.4 V servo as its gripper and set `drive_leader_gripper: true`.
+**The leader's gripper is driven (hardware).** Since 2026-12-02 the script moves the leader's gripper like its
+other joints (`start.drive_leader_gripper: true`) and holds it at `start.hover_gripper` (3, about closed) at
+hover, with `start.leader_gripper_torque` (40 %) of its force so a hand on the trigger moves it instead of
+overloading it. Every episode therefore starts with the same gripper as the box pipeline starts the pick model
+with (`grasp.policy_start_gripper`, keep the two equal): before, the recorder opened it to 30 and then followed
+the trigger, most demos began closed (66 of 83 at 0.02-0.03) and the pipeline's open start was a state the
+model had barely seen. This needs a **7.4 V** servo in the leader's gripper: the 12 V model that was there
+(Max_Voltage_Limit 14.0 V; the other five are 7.4 V models, limit 8.0 V) on the leader's 5 V cannot move the
+handle (measured 2026-11-23: it stalls at arbitrary angles with almost no current, then reports Overload and
+Input voltage errors). With the old servo set `drive_leader_gripper: false`: the follower's gripper opens by
+itself to `hover_gripper` on the way to hover and at ARMED follows your trigger (`start.gripper_follow_step`
+units a frame), so it is where the trigger is when the episode starts.
 
 **Pace and shutdown.** The scripted moves (ready to hover, place, home) run as the box pipeline's: 90 deg/s
 under faster follower limits of their own (`motion.servo_limits` in box_pipeline.yaml: 150 deg/s, 20 deg/step,

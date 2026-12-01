@@ -25,13 +25,16 @@ start:
   settle_s: 0.5             # the leader settles this long at hover before a push counts
   push_deg: 3               # any leader joint this far from where it settled: recording starts
   leader_gripper_torque: 40 # percent of its force the leader's gripper holds with under script: a hand on the trigger must not overload it
-  # The script drives the leader's arm joints (home, hover, place). The leader's gripper servo is a 12 V model on the
-  # leader's 5 V: it cannot move the handle (stalls, then Overload / Input voltage errors). false: the gripper is
-  # never driven: the follower's gripper opens to hover_gripper on its own on the way to hover, then follows your
-  # trigger (gripper_follow_step units a frame) until the episode starts, so there is no snap.
-  # true: needs a 7.4 V servo in the leader's gripper.
-  drive_leader_gripper: false
-  hover_gripper: 30         # 0-100: how far the follower's gripper opens on its own at hover (the box pipeline uses 60)
+  # The script drives the leader's gripper as well as its arm joints (home, hover, place), so every episode starts with
+  # the gripper where the box pipeline starts the pick model (grasp.policy_start_gripper): about closed. Before
+  # 2026-12-02 the recorder opened it to 30 and then followed the trigger, so most demos began closed and the
+  # pipeline's open start was a state the model had hardly seen (shoulder lift error 4 -> 13 deg offline).
+  # Needs a 7.4 V servo in the leader's gripper: the 12 V one on the leader's 5 V cannot move the handle (stalls,
+  # then Overload / Input voltage errors). false: the gripper is never driven, the follower's gripper follows your
+  # trigger (gripper_follow_step units a frame) until the episode starts.
+  drive_leader_gripper: true
+  hover_gripper: 3          # 0-100: the gripper at hover, in the episode's first frame (keep it equal to grasp.policy_start_gripper;
+                            # the leader's gripper is kept 3 percent clear of its end stops, so 3 is as closed as it goes)
   gripper_follow_step: 4
 
 # The scripted moves (ready -> hover, place, home) run as the box pipeline's: motion and motion.servo_limits of

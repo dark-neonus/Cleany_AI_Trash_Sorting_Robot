@@ -13,46 +13,39 @@ From the repository root, after `make setup` and `.venv/bin/hf auth login`. Each
 Stop anything that moves the arm with `exit` + Enter or Ctrl+C (the arm goes home first); the red
 emergency stop window releases the torque. Details: [docs/scripts.md](docs/scripts.md).
 
-**Before a session**: get the latest code, then what you need from below
+### Before a session
+
+Run these in order. `git pull` brings only code and configs; the data and models come from Hugging Face.
+The DINO classifier also needs the licence of its [gated model](https://huggingface.co/facebook/dinov3-vitb16-pretrain-lvd1689m)
+accepted once per account (without it, a weaker DINOv2 is used with only a warning).
+
+Latest code and configs
 
 ```bash
-git pull
+git pull --ff-only
 ```
 
-### Pull from Hugging Face
-
-Needs `.venv/bin/hf auth login` once. `git pull` brings only code and configs: data and models come from
-the commands below.
-
-**Data**, before recording or training. Replaces `data/pick/episodes/` (the recorded episodes) and
-`data/pick/items/` (item records, crops, YOLO frames) with the Hub's copy. The old folders are kept as
-`*.before_pull` (until the next pull); refused if you have more episodes or records than the Hub (push first).
+Pull the dataset: replaces `data/pick/episodes/` and `data/pick/items/` with the Hub's copy. The old
+folders are kept as `*.before_pull` until the next pull; refused if you have more episodes or records than
+the Hub (push first). One person records at a time.
 
 ```bash
 scripts/dataset/sync.sh pull pick
 ```
 
-**Newest models**, to try what was trained last. Downloads the latest detector and pick model of this setup
-(by the date in their names) and prints how to use them. It changes no config, so the pipeline keeps using
-the old ones until you do what it prints.
+Rebuild the DINO material gallery from the pulled crops (not in git; needed after new crops or a new
+`classifier.backbone`). It prints the accuracy per `max_distance`
+
+```bash
+scripts/tools/build_gallery.sh --crops data/pick/items/crops
+```
+
+Download the newest models. The configs say `latest`, so the pipeline and the recorder use the newest
+detector and pick model of this setup, **even if nobody has tested it on the arm**. They print the names at
+start; without internet they use the newest downloaded ones
 
 ```bash
 .venv/bin/python scripts/common/models.py latest
-```
-
-The next two download the models the configs are **set to**, which may be older than the newest. You only
-need them ahead of time (to run without internet): the pipeline downloads these itself on first use.
-
-The pick model (`grasp.model` in `config/box_pipeline.yaml`)
-
-```bash
-.venv/bin/hf download cleany-ai/setupv3_act_dino_pick_20261130_0210
-```
-
-The item detector (`models.yolo` in `config/default.yaml`)
-
-```bash
-.venv/bin/python scripts/common/models.py yolo
 ```
 
 ### Record the pick dataset
@@ -95,7 +88,7 @@ scripts/dataset/view.sh pick 9
 
 ### Run the sorting pipeline
 
-Full pipeline on the arm: pick model, doors, video in `recordings/`, live view in Rerun
+Full pipeline on the arm: pick model, doors, video in `recordings/`, live view window (detections over the front camera, F11 fullscreen, emergency stop, screenshot, end session)
 
 ```bash
 scripts/run/run_box_pipeline.sh --recording true --grasp policy --display
@@ -107,10 +100,17 @@ Same without the drop doors (items that cannot be sorted wait for your hand)
 scripts/run/run_box_pipeline.sh --recording true --grasp policy --door none --display
 ```
 
-A different pick model (a Hub repo or a `pretrained_model` folder)
+A different pick model than the newest, for one run (a Hub repo or a `pretrained_model` folder; here the
+pilot of 2026-11-30)
 
 ```bash
-env GRASP_MODEL=cleany-ai/<model> scripts/run/run_box_pipeline.sh --recording true --grasp policy --display
+env GRASP_MODEL=cleany-ai/setupv3_act_dino_pick_20261130_0210 scripts/run/run_box_pipeline.sh --recording true --grasp policy --display
+```
+
+A different detector, for one run (put the path of its `best.pt`)
+
+```bash
+env YOLO_MODEL=outputs/yolo/<job>/weights/best.pt scripts/run/run_box_pipeline.sh --recording true --grasp policy --display
 ```
 
 No arm: simulated arm and doors on the front camera
@@ -137,22 +137,24 @@ Pick model on this machine (50k steps; `exit` + Enter saves and stops, `--resume
 scripts/train/train_act_dino.sh pick
 ```
 
-Upload the latest run to the Hub, then put its repo in `grasp.model` of `config/box_pipeline.yaml`
+Upload the latest run to the Hub (the pipeline then uses it, as `grasp.model` is `latest`)
 
 ```bash
 env POLICY=act_dino scripts/train/upload_model.sh pick
-```
-
-Rebuild the DINO material gallery from the recorded crops (prints the accuracy per `max_distance`)
-
-```bash
-scripts/tools/build_gallery.sh --crops data/pick/items/crops
 ```
 
 Retrain the item detector on the box frames (result in `outputs/yolo/<job>/weights/best.pt`)
 
 ```bash
 env DATASET=pick scripts/yolo/train.sh
+```
+
+### Check the code
+
+Tests (no arm needed)
+
+```bash
+.venv/bin/python -m pytest -q
 ```
 
 ### Arm, poses and cameras
@@ -319,7 +321,8 @@ Generated and git-ignored: `outputs/` (training runs), `recordings/` (runs on th
 
 ## Reproducibility
 
-- **Models and data** are pinned by Hub repo and commit: `config/default.yaml` names the models and datasets.
+- **Models and data**: `config/default.yaml` names the datasets and models. The detector and pick model are
+  `latest`; to reproduce a run, write the repo ids it printed into the configs.
 - **Versions**: Python 3.12; `requirements.txt` pins the packages (LeRobot 0.6.1, PyTorch 2.11 + CUDA 12.8,
   Ultralytics 8.4.178, transformers for DINO).
 - **Seeds**: LeRobot ACT training uses seed 1000 (recorded in each model's `train_config.json`); YOLO trains
@@ -360,9 +363,8 @@ scripts/dataset/sync.sh push pick          # cleany_pick (episodes) + cleany_pic
 Options: `--door none` (no drop mechanism: empty the tray by hand), `--max-velocity`, `--acceleration`,
 `--max-step`. The panel's buttons are Metal (M), Plastic (P), **Pick other** (G, a pick episode) and Save other (O, picture only);
 Space / Esc / Backspace start, cancel and discard; the red button is the emergency stop; **S** takes a
-screenshot of both cameras. The leader's gripper servo is a 12 V model on a 5 V supply and is never driven by the
-script (`start.drive_leader_gripper: false`): the follower's gripper opens to 30 by itself and then follows your
-trigger. Step by step and what the panel shows: [docs/pick-dataset.md](docs/pick-dataset.md).
+screenshot of both cameras. The script drives the leader's gripper too (`start.drive_leader_gripper: true`, needs a 7.4 V servo there): every episode
+starts with the gripper about closed, as the pipeline starts the pick model (`grasp.policy_start_gripper`). Step by step and what the panel shows: [docs/pick-dataset.md](docs/pick-dataset.md).
 
 ### Run the box pipeline
 
