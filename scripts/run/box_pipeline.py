@@ -32,23 +32,39 @@ from datetime import datetime
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-# pipeline_support patches lerobot (camera FOV, servo limits, emergency stop) and opens the
-# emergency stop window, as for every other run on the arm
-from pipeline_support import Display, EventLog, FrameSource, Policy, watch_for_exit  # noqa: E402
+# pipeline_support patches lerobot (camera FOV, servo limits, emergency stop), as for every other run on
+# the arm; main() opens the stop button (the preview window's, or a window of its own)
+from pipeline_support import EventLog, FrameSource, Policy, watch_for_exit  # noqa: E402
 
 sys.path.insert(0, str(PROJECT_ROOT / "scripts" / "common"))
 import camera_reconnect  # noqa: E402
 import estop  # noqa: E402
-from box_logic import GRIPPER, JOINT_KEYS, REQUIRED_POSES, load_poses, load_yaml, yolo_vote  # noqa: E402
+from box_logic import (  # noqa: E402
+    GRIPPER,
+    GRIPPER_CURRENT,
+    GRIPPER_LOAD,
+    JOINT_KEYS,
+    REQUIRED_POSES,
+    load_poses,
+    load_yaml,
+    yolo_vote,
+)
 from box_states import BoxPipeline, Clock, DoorSequencer, Hooks, ScriptedGrasper, Stop  # noqa: E402
 from comm_retry import retry  # noqa: E402
+from motor_state import JOINTS as MOTOR_JOINTS  # noqa: E402
 from motor_state import Normaliser, read_extras  # noqa: E402
 from pick_grasper import PickGrasper, check_pick_model  # noqa: E402
+from preview_window import PreviewWindow  # noqa: E402
+from safe_disconnect import release  # noqa: E402
 from servo_limits import ServoLimits, make_profiles, move_step  # noqa: E402
 from yolo_boxes import YoloBoxes  # noqa: E402
 
+from models import latest  # noqa: E402
 
-def make_classify(config: dict, device: str):
+
+def make_classify(config: dict, device: str, crops_dir: Path | None = None):
+    """crops_dir: save one DINO crop per classified item there (<time>_<n>_<class>.jpg), to label them later
+    and grow the gallery with training objects only (scripts/tools/check_split.sh)."""
     c = config["classifier"]
     if c["type"] == "yolo":
         def classify(items):
@@ -61,9 +77,17 @@ def make_classify(config: dict, device: str):
     classifier = Classifier(c, device, PROJECT_ROOT)
 
     def classify(items):
-        for item in items:
+        stamp = f"{datetime.now():%H%M%S}"
+        for n, item in enumerate(items):
             decision = classifier.classify(item.crops)
             item.cls, item.info = decision.cls, {"distances": decision.distances, "why": decision.reason}
+            if crops_dir is not None and item.crops:
+                from PIL import Image
+
+                crops_dir.mkdir(parents=True, exist_ok=True)
+                name = f"{stamp}_{n}_{decision.cls}.jpg"
+                Image.fromarray(item.crops[len(item.crops) // 2]).save(crops_dir / name, quality=92)
+                item.info["crop"] = name
     return classify, classifier.embedder.backbone
 
 
@@ -77,7 +101,16 @@ class RobotArm:
         self.limits = ServoLimits(robot, profiles or {})
 
     def observe(self) -> dict:
-        return camera_reconnect.observe(self.robot, self.log)
+        """Joints and cameras, plus the gripper's load and current (read only: for the grasp check and the
+        recording, about 2 ms). A failed read leaves them out for that step."""
+        obs = camera_reconnect.observe(self.robot, self.log)
+        try:
+            extras = retry(read_extras, self.robot.bus, ("load", "current"))
+        except ConnectionError:
+            return obs
+        obs[GRIPPER_LOAD] = float(extras["load"][MOTOR_JOINTS.index("gripper")])
+        obs[GRIPPER_CURRENT] = float(extras["current"][MOTOR_JOINTS.index("gripper")])
+        return obs
 
     def send(self, action: dict):
         self.robot.send_action(action)
@@ -157,7 +190,7 @@ def main():
     parser.add_argument("--door", choices=("esp32", "none", "simulated"), default=None,
                         help="esp32 (default on the arm), simulated (default in --dry-run), or none: "
                              "items that cannot be sorted wait until you take them out")
-    parser.add_argument("--display", action="store_true", help="show the front image and state in Rerun")
+    parser.add_argument("--display", action="store_true", help="live view of both cameras, with the emergency stop and a screenshot button")
     parser.add_argument("--device", default=None)
     parser.add_argument("--robot-port")
     parser.add_argument("--calibration-dir")
@@ -188,6 +221,8 @@ def main():
         poses = dry_run_poses()
 
     grasp_model = args.grasp_model or config["grasp"].get("model")
+    if args.grasp == "policy" and grasp_model == "latest":
+        grasp_model = latest("pick")
     if args.grasp == "policy" and not grasp_model:
         sys.exit("Error: --grasp policy needs a pick model: --grasp-model <repo|folder> or grasp.model in the config")
 
@@ -195,12 +230,19 @@ def main():
         sys.exit("Error: --grasp policy needs the arm (the model reads the servos); use --grasp scripted in --dry-run")
 
     detector = YoloBoxes(args.yolo, config["detector"]["conf"], device)
-    classify, classifier_name = make_classify(config, device)
+    classify, classifier_name = make_classify(config, device,
+                                              None if args.record_dir is None else args.record_dir / "crops")
     policy = (Policy(grasp_model, config["grasp"]["task"], device, config["grasp"].get("policy_n_action_steps"))
               if args.grasp == "policy" else None)
     log("start", dry_run=args.dry_run, device=device, yolo=args.yolo, classifier=classifier_name,
         grasp=args.grasp, grasp_model=grasp_model, poses=str(poses_path))
 
+    # The emergency stop button, before anything can move: in the live view, else in its own window
+    preview, stop = None, threading.Event()  # stop: exit typed in the terminal, or the window's End session
+    if args.display:
+        preview = PreviewWindow(config.get("display", {}).get("fps", 10), config["trigger"]["tray_region"], on_end=stop.set)
+    else:
+        estop.start_estop_window()
     robot, source, grasper = None, None, None
     door_mode = args.door or ("simulated" if args.dry_run else "esp32")
     if args.dry_run:
@@ -245,7 +287,6 @@ def main():
     if grasper is None:
         grasper = ScriptedGrasper(poses, config["motion"])
 
-    display = Display(args.display, config["trigger"]["tray_region"])
     recorder = None
     if args.record_dir is not None:
         from pipeline_recording import Recorder, render
@@ -258,18 +299,24 @@ def main():
     def on_frame(obs, mode, detections=None, state=""):
         label = state.split()[0] if state else "WAIT"
         shown = [{k: d[k] for k in ("class", "conf", "box")} for d in detections or []]
-        display.show(obs["front"], shown, state or mode, obs.get("wrist"))
+        if preview is not None:
+            preview.show(obs["front"], obs.get("wrist"), shown, state)
         if recorder is not None:
             command = pipeline.command  # the last command sent (before the follower's step limit)
             recorder.add(obs["front"], obs.get("wrist"), label if mode == "yolo" else f"{mode} {label}", shown,
                          extra={"joints": [round(float(obs[k]), 2) for k in JOINT_KEYS],
-                                "command": None if command is None else [round(float(command[k]), 2) for k in JOINT_KEYS]})
+                                "command": None if command is None else [round(float(command[k]), 2) for k in JOINT_KEYS],
+                                **{k: round(obs[k]) for k in (GRIPPER_LOAD, GRIPPER_CURRENT) if k in obs}})
 
-    stop = threading.Event()
+    def report(event: str, **data):
+        log(event, **data)
+        if preview is not None:  # the classifier's results, drawn over the front view
+            preview.event(event, data)
+
     threading.Thread(target=watch_for_exit, args=(stop,), daemon=True).start()
     print("Type exit + Enter (or Ctrl+C) to stop.", flush=True)
 
-    pipeline = BoxPipeline(arm, detector, classify, grasper, door, poses, config, Hooks(log, on_frame),
+    pipeline = BoxPipeline(arm, detector, classify, grasper, door, poses, config, Hooks(report, on_frame),
                            should_stop=stop.is_set, paused=estop.is_active if robot is not None else lambda: False)
     try:
         pipeline.run()
@@ -279,17 +326,23 @@ def main():
         log("error", error=f"{error.__class__.__name__}: {error}")
         raise
     finally:
-        if robot is not None and robot.is_connected:
-            try:
-                pipeline.shutdown()
-            finally:
-                robot.disconnect()
-        if source is not None:
-            source.close()
-        if recorder is not None:
-            recorder.close()
-            log("recording_saved", dir=str(args.record_dir), frames=recorder.counts["front"])
-        log("end", log_file=str(log.path))
+        try:
+            if robot is not None and robot.is_connected:
+                try:
+                    pipeline.shutdown()
+                finally:
+                    # Not robot.disconnect(): a servo that is still squeezing an item answers torque-off with
+                    # an Overload flag, lerobot raised and the process aborted with the video unfinished.
+                    release(robot, lambda text: log("disconnect_warning", detail=text))
+            if source is not None:
+                source.close()
+        finally:
+            if recorder is not None:
+                recorder.close()
+                log("recording_saved", dir=str(args.record_dir), frames=recorder.counts["front"])
+            log("end", log_file=str(log.path))
+            if preview is not None:
+                preview.close()
     if recorder is not None:
         render(args.record_dir)
 

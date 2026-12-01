@@ -16,6 +16,9 @@ import yaml
 JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper")
 JOINT_KEYS = tuple(f"{j}.pos" for j in JOINTS)
 GRIPPER = "gripper.pos"
+# The gripper's Present_Load (0.1 % PWM duty, signed) and Present_Current (~6.5 mA per unit), raw register
+# units: in the observation when the arm reports them (the box pipeline's RobotArm)
+GRIPPER_LOAD, GRIPPER_CURRENT = "gripper.load", "gripper.current"
 # Named poses the pipeline moves between (captured with scripts/tools/capture_poses.sh; what each
 # one is: pose_catalog.py). tray_low is also needed for --grasp scripted and the pick recorder.
 REQUIRED_POSES = ("home", "hover", "transit", "metal_bin", "plastic_bin")
@@ -127,24 +130,35 @@ def max_joint_distance(a: dict, b: dict, include_gripper: bool = False) -> float
 def hold_command(measured_gripper: float, squeeze_deg: float) -> float:
     """Gripper goal while carrying: a few degrees more closed than measured, not fully closed,
     so the servo holds the item by position instead of stalling against it the whole carry."""
-    return measured_gripper - squeeze_deg
+    return max(0.0, measured_gripper - squeeze_deg)  # a thin item closes to ~2: never below closed
 
 
 # --- grasp check ---------------------------------------------------------------------------------
 
 @dataclass
 class GraspCheck:
-    """Did the grasp succeed? Two conditions, both for hold_s without a break:
+    """Did the grasp succeed? Two conditions, both for hold_s:
 
-    * blocked: the measured gripper position stays more than blocked_deg above the commanded one
-      (the fingers were told to close further than they can: something is between them) while the
-      fingers stand (nearly) still (slower than still_deg_s). The follower's gripper trails a squeeze by ~21
-      degrees while it is still closing (median of the pick episodes, 2026-11-30), so without the
-      stillness an empty squeeze counted as blocked and ended recordings of a regrasp;
+    * held, while the fingers stand (nearly) still (slower than still_deg_s), by either sign:
+      - blocked: the measured gripper position stays more than blocked_deg above the commanded one
+        (the fingers were told to close further than they can: something is between them);
+      - loaded (only with held_load set): the gripper servo's |Present_Load| is at least held_load.
+        Measured 2026-12-01 it does not separate a thin held item (52-96) from an empty closed
+        gripper (28-52), so it is off in the pipeline.
+      The follower's gripper trails a squeeze by ~21 degrees while it is still closing (median of the
+      pick episodes, 2026-11-30), so without the stillness an empty squeeze counted as blocked and
+      ended recordings of a regrasp;
     * raised: lift_joint has come back at least lift_deg from the farthest it got from the hover
       pose during this attempt (the item has been lifted, not only grasped).
 
-    Sign-free, so it does not depend on which way the joints are calibrated.
+    Or, only with closed_deg set: raised with the fingers still and shut to closed_deg or less, for
+    closed_hold_s. A thin item (a bottle handle, a crushed can) closes the fingers as far as nothing
+    does (2026-12-01: a lifted handle read 2.0-2.2 deg, an empty grasp 1.7-2.7), so this is only a
+    *maybe* (reason "closed"): the caller carries it and checks the tray afterwards.
+
+    The pick model twitches in the air while it holds an item: a break shorter than twitch_s does
+    not restart the time. Sign-free, so it does not depend on which way the joints are calibrated.
+    reason: which sign held ("blocked", "load" or "closed").
     """
 
     hover: dict
@@ -153,12 +167,21 @@ class GraspCheck:
     lift_deg: float = 8.0
     hold_s: float = 0.3
     still_deg_s: float = 25.0  # a soft bottle creeps closed at 10-16 deg/s, a closing gripper ~50
+    held_load: float | None = None  # None: position only
+    closed_deg: float | None = None  # None: no "maybe" grasp
+    closed_hold_s: float = 0.5
+    twitch_s: float = 0.0
     farthest: float = 0.0
-    ok_since: float | None = None
     last: tuple | None = None  # (time, measured gripper) of the previous step
+    reason: str = ""
+    timers: dict = field(default_factory=dict)  # sign -> (true since, last true)
 
     def blocked(self, measured: dict, commanded: dict) -> bool:
         return measured[GRIPPER] - commanded[GRIPPER] > self.blocked_deg
+
+    def loaded(self, measured: dict) -> bool:
+        load = measured.get(GRIPPER_LOAD)
+        return self.held_load is not None and load is not None and abs(load) >= self.held_load
 
     def raised(self, measured: dict) -> bool:
         away = abs(measured[self.lift_joint] - self.hover[self.lift_joint])
@@ -171,15 +194,31 @@ class GraspCheck:
             return False
         return abs(measured[GRIPPER] - last[1]) / (now - last[0]) < self.still_deg_s
 
+    def held_for(self, sign: str, ok: bool, now: float) -> float:
+        """How long sign has held (0 while it does not); breaks up to twitch_s are bridged."""
+        since, last_ok = self.timers.get(sign, (None, None))
+        if ok:
+            since, last_ok = (now if since is None else since), now
+        elif last_ok is None or now - last_ok > self.twitch_s:
+            since, last_ok = None, None
+        self.timers[sign] = (since, last_ok)
+        return now - since if ok else 0.0
+
     def update(self, now: float, measured: dict, commanded: dict) -> bool:
-        """Feed one control step; True once both conditions have held for hold_s."""
+        """Feed one control step; True once held and raised for hold_s (or closed for closed_hold_s)."""
         still = self.still(now, measured)
-        ok = self.raised(measured) and self.blocked(measured, commanded) and still
-        if not ok:
-            self.ok_since = None
-            return False
-        self.ok_since = now if self.ok_since is None else self.ok_since
-        return now - self.ok_since >= self.hold_s
+        raised = self.raised(measured)  # every step: it tracks the farthest point
+        blocked, loaded = self.blocked(measured, commanded), self.loaded(measured)
+        if self.held_for("held", raised and still and (blocked or loaded), now) >= self.hold_s:
+            self.reason = "blocked" if blocked else "load"
+            return True
+        closed = self.closed_deg is not None and raised and still and measured[GRIPPER] <= self.closed_deg
+        if closed and self.held_for("closed", True, now) >= self.closed_hold_s:
+            self.reason = "closed"
+            return True
+        if not closed:
+            self.held_for("closed", False, now)
+        return False
 
 
 def slipped(measured_gripper: float, grasped_at: float, slip_deg: float) -> bool:

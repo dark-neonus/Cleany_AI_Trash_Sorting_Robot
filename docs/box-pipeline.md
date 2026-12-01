@@ -12,14 +12,13 @@ ESP32 doors, and a state machine.
 ```mermaid
 flowchart TD
     W[WAIT: background difference<br/>against the empty tray] -->|something changed| S{SETTLE<br/>still for 0.5 s?}
-    S -->|timeout 8 s| D
-    S -->|yes| C[CLASSIFY: YOLO boxes,<br/>DINO material per item]
+    S -->|yes, or timeout 8 s| C[CLASSIFY: YOLO boxes,<br/>DINO material per item]
     C -->|metal or plastic item| H[HOVER]
     C -->|only other / unknown| D[DROP: doors open and close]
     C -->|tray empty| W
     H --> G[GRASP: pick model or scripted]
-    G -->|check holds| M[CARRY: transit, then the bin]
-    G -->|timeout, tries left| H
+    G -->|check holds, or shut fingers| M[CARRY: transit, then the bin]
+    G -->|timeout with open fingers, tries left| H
     G -->|3 tries| B
     M -->|slipped| B
     M --> R[RELEASE] --> B[HOME] --> S
@@ -33,10 +32,10 @@ flowchart TD
 | State machine, door sequencing, emergency stop handling | [box_states.py](../scripts/run/box_states.py) | Done, tested with a simulated arm, camera and door |
 | Background trigger, settle gate, grasp check, moves, target choice | [box_logic.py](../scripts/common/box_logic.py) | Done, unit-tested |
 | DINO classifier (metal / plastic / other) | [dino_classifier.py](../scripts/common/dino_classifier.py) | Done; thresholds **uncalibrated** |
-| Runner (arm, cameras, ESP32, Rerun, showcase video) | [box_pipeline.py](../scripts/run/box_pipeline.py), [run_box_pipeline.sh](../scripts/run/run_box_pipeline.sh) | Dry run checked on recorded videos; **not yet run on the arm** |
+| Runner (arm, cameras, ESP32, live view, showcase video) | [box_pipeline.py](../scripts/run/box_pipeline.py), [run_box_pipeline.sh](../scripts/run/run_box_pipeline.sh) | Dry run checked on recorded videos; **not yet run on the arm** |
 | Pose capture | [capture_poses.sh](../scripts/tools/capture_poses.sh), [pose_catalog.py](../scripts/common/pose_catalog.py) | Done; poses captured on 2026-11-22 (check them with `capture_poses.sh --list`) |
 | Gallery build and held-out evaluation | [build_gallery.sh](../scripts/tools/build_gallery.sh) | Done; only old-setup crops so far |
-| Pick model (hover to lifted) | `grasp.model` in [box_pipeline.yaml](../config/box_pipeline.yaml), [pick_grasper.py](../scripts/common/pick_grasper.py) | Pilot model `cleany-ai/setupv3_act_dino_pick_20261130_0210` (32 episodes); **not yet run on the arm** |
+| Pick model (hover to lifted) | `grasp.model` in [box_pipeline.yaml](../config/box_pipeline.yaml), [pick_grasper.py](../scripts/common/pick_grasper.py) | `latest`: the newest uploaded pick model ([models/](../models/README.md)) |
 | ACT with a frozen DINO encoder (`act_dino`) | [lerobot_policy_act_dino](../scripts/policies/lerobot_policy_act_dino/), [train_act_dino.sh](../scripts/train/train_act_dino.sh) | Done, tested |
 
 Not in it yet (later steps of the proposal): the target image as a third camera, several
@@ -158,7 +157,11 @@ sorted then wait until you take them out.
 
 Every event goes to `logs/pipeline/box_<timestamp>.jsonl`: triggers, every item with its class,
 DINO distances and the reason (`unlike anything known`, `metal vs plastic too close`), grasp
-results, slips, drops. With `--recording true`, `showcase.mp4` shows the state top right.
+results, slips, drops. With `--recording true`, `showcase.mp4` shows the state top right,
+`frames.jsonl` has the joints, the command and the gripper's load and current per frame, and `crops/`
+one DINO crop per classified item (named in the log's `crop`). Before a crop goes into the gallery, check it
+is a training object: test objects (`objects/test/`, [photo](../assets/setup_v3_test_object_v1.jpg))
+must never get there (`scripts/tools/check_split.sh`).
 
 ## How it decides
 
@@ -178,12 +181,29 @@ results, slips, drops. With `--recording true`, `showcase.mp4` shows the state t
   `classifier.type: yolo` uses YOLO's own class instead.
 - **Target.** The sortable item with the most free space around it; items overlapping another
   box, or that failed 3 times, are left to the doors.
-- **Grasp check.** Both for 0.3 s: the measured gripper stays over 4° above the commanded one
-  while the fingers stand (nearly) still, under 25 deg/s (blocked by the item: a gripper still closing
-  trails its command by ~20° with nothing in it), and the lift joint has come back 8° from its lowest point of
-  the attempt (lifted). Timeout 20 s: the gripper opens over the tray and it counts as a try.
+- **Settle.** Still means under `still_fraction` (2 %) of the tray changing between frames for 0.5 s. A
+  round can rocks for 20-30 s at 0.1-2.6 % a frame (2026-12-01): it is classified after 8 s anyway
+  (`never_settled` in the log) instead of being dropped.
+- **Grasp check.** The item has been lifted (the lift joint is back 8° from its lowest point of the attempt)
+  and the fingers stand (nearly) still, under 25 deg/s (a gripper still closing trails its command by ~20°
+  with nothing in it). Then either:
+  - **sure** (0.3 s): the measured gripper stays over 4° above the commanded one, blocked by the item;
+  - **maybe** (0.5 s): the fingers are shut, `closed_deg` (6°) or less. A thin item (a jug's handle, a carry
+    handle, a crushed can) closes them as far as nothing does, and the gripper's load does not tell the two
+    apart (2026-12-01: held 52-96, empty 28-52; `held_load` stays off). It is carried like a grasp.
+
+  The pick model twitches while it holds an item in the air: breaks up to `twitch_s` (0.2 s) do not restart
+  the hold time. Timeout 20 s: fingers at `timeout_carry_deg` (25°) or less are carried too, over the hover
+  pose (a gripper opened in the air dropped a jug into a corner); wider open, the attempt failed.
+- **Tray check after a maybe.** Back at home the tray is classified again. The item counts as gone
+  (`sort_confirmed`) when nothing is at its place and the tray has fewer items than before; otherwise
+  `carried_nothing`, one failed attempt. After 3 it is left to the doors. An empty maybe costs a trip to the
+  bin (~8 s), less than the 20 s timeout it replaces.
 - **Carry.** The gripper is commanded 3° past where it closed on the item, not fully closed, so
   the servo does not stall. Closing 6° further means the item slipped: home, re-detect.
+- **Jam.** When the arm does not follow a move for 3 s (an item caught on the box), it stops pushing, opens
+  the gripper, goes back to where that move started, then home, and looks at the tray again (`jammed` in
+  the log). The 3rd jam in a row (`motion.max_jams`), or one on the way back, ends the run.
 - **Moves.** Minimum-jerk profile, duration from the largest joint distance at
   `speed_deg_s` (mean), at least `min_move_s`.
 - **Stale reference.** If the tray still looks occupied after 2 drops in a row, the reference is
@@ -224,7 +244,7 @@ Measured on the RTX 2050 (2026-11-15, old `cleany_metal` dataset, 2 cameras):
 Neither fits 33 ms, so with temporal ensembling (a forward pass every control step) the pick ran
 at about 15 Hz on the arm (GTX 1070, 2026-11-30: 34 ms a pass, plus servo reads and the display),
 half the speed of the demonstrations. The pipeline now reads only the two servo registers the model needs
-(gripper current and load) and the Rerun display compresses its images in a thread of its own (~22 Hz).
+(gripper current and load) and the live view draws in a thread of its own (~22 Hz).
 `grasp.policy_n_action_steps: 5` (the model every 5th step, its chunk played in between, no ensembling)
 ran at 28 Hz but the arm twitched and oscillated, so it is off (`null`).
 

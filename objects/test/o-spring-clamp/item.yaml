@@ -1,0 +1,16 @@
+id: o-spring-clamp
+class: other
+kind: object
+name: Spring clamp (black, orange tips)
+design: o-spring-clamp
+copies: 1
+crushed: false
+target: 3
+recorded: 0
+source:
+  photo: assets/setup_v3_test_object_v1.jpg
+  boxes:
+  - - 1459
+    - 538
+    - 1677
+    - 806

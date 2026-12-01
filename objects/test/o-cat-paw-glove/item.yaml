@@ -1,0 +1,16 @@
+id: o-cat-paw-glove
+class: other
+kind: object
+name: Cat paw glove (black, pink pads)
+design: o-cat-paw-glove
+copies: 1
+crushed: false
+target: 3
+recorded: 0
+source:
+  photo: assets/setup_v3_test_object_v1.jpg
+  boxes:
+  - - 1933
+    - 691
+    - 2406
+    - 1062

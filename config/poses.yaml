@@ -2,6 +2,8 @@
 # What each pose is: scripts/common/pose_catalog.py. How they look: assets/poses_workspace.svg
 # (scripts/tools/draw_poses.py). They only fit the arm calibration and box they were captured
 # with: capture them again after recalibrating or moving anything.
+# transit and the bins: raised 5 cm on 2026-12-01 (computed with arm_kinematics.py, same place and gripper angle,
+# not captured): items hanging from the gripper caught the walls of the drop mechanism.
 poses:
   home:
     shoulder_pan.pos: 2.86
@@ -19,23 +21,23 @@ poses:
     gripper.pos: 2.54
   transit:
     shoulder_pan.pos: -0.13
-    shoulder_lift.pos: -82.95
-    elbow_flex.pos: 70.02
-    wrist_flex.pos: 23.65
+    shoulder_lift.pos: -70.83
+    elbow_flex.pos: 45.0
+    wrist_flex.pos: 36.54
     wrist_roll.pos: -84.79
     gripper.pos: 2.54
   metal_bin:
     shoulder_pan.pos: -40.13
-    shoulder_lift.pos: -30.37
-    elbow_flex.pos: 32.4
-    wrist_flex.pos: 23.65
+    shoulder_lift.pos: -25.84
+    elbow_flex.pos: 7.14
+    wrist_flex.pos: 44.38
     wrist_roll.pos: -84.79
     gripper.pos: 2.54
   plastic_bin:
     shoulder_pan.pos: 44.35
-    shoulder_lift.pos: -30.29
-    elbow_flex.pos: 32.13
-    wrist_flex.pos: 23.65
+    shoulder_lift.pos: -25.68
+    elbow_flex.pos: 6.79
+    wrist_flex.pos: 44.39
     wrist_roll.pos: -84.79
     gripper.pos: 2.54
   tray_low:

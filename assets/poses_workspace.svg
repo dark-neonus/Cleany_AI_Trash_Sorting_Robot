@@ -50,9 +50,9 @@
 <polyline points="314.5,380.2 206.0,381.9" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
 <polyline points="344.4,380.4 469.1,384.1" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
 <polyline points="847.8,385.0 893.1,307.7" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
-<polyline points="910.0,280.6 917.5,269.5" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
-<polyline points="942.0,256.6 953.8,257.6" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
-<polyline points="942.0,256.0 974.0,257.4" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+<polyline points="906.3,278.7 921.7,231.5" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+<polyline points="942.0,216.6 953.8,217.6" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+<polyline points="942.0,216.0 974.0,217.4" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
 <circle cx="333.8" cy="466.5" r="11.0" fill="#475569" stroke="#ffffff" stroke-width="2"/>
 <text x="333.8" y="470.6" font-size="12.649999999999999" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
 <text x="351.8" y="470.5" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="start">home</text>
@@ -68,20 +68,20 @@
 <circle cx="329.5" cy="379.9" r="11.0" fill="#2563eb" stroke="#ffffff" stroke-width="2"/>
 <text x="329.5" y="384.1" font-size="12.649999999999999" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
 <text x="329.5" y="362.9" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="middle">transit</text>
-<circle cx="927.0" cy="255.4" r="11.0" fill="#2563eb" stroke="#ffffff" stroke-width="2"/>
-<text x="927.0" y="259.5" font-size="12.649999999999999" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
-<text x="911.0" y="259.4" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="end">transit</text>
+<circle cx="927.0" cy="215.3" r="11.0" fill="#2563eb" stroke="#ffffff" stroke-width="2"/>
+<text x="927.0" y="219.5" font-size="12.649999999999999" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+<text x="911.0" y="219.3" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="end">transit</text>
 <circle cx="189.0" cy="382.1" r="11.0" fill="#0d9488" stroke="#ffffff" stroke-width="2"/>
 <text x="189.0" y="386.3" font-size="12.649999999999999" fill="#ffffff" font-weight="700" text-anchor="middle">4</text>
 <text x="189.0" y="410.1" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="middle">metal_bin</text>
-<circle cx="970.7" cy="259.0" r="11.0" fill="#0d9488" stroke="#ffffff" stroke-width="2"/>
-<text x="970.7" y="263.1" font-size="12.649999999999999" fill="#ffffff" font-weight="700" text-anchor="middle">4</text>
+<circle cx="970.7" cy="219.0" r="11.0" fill="#0d9488" stroke="#ffffff" stroke-width="2"/>
+<text x="970.7" y="223.1" font-size="12.649999999999999" fill="#ffffff" font-weight="700" text-anchor="middle">4</text>
 <circle cx="486.1" cy="384.6" r="11.0" fill="#16a34a" stroke="#ffffff" stroke-width="2"/>
 <text x="486.1" y="388.7" font-size="12.649999999999999" fill="#ffffff" font-weight="700" text-anchor="middle">5</text>
 <text x="486.1" y="412.6" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="middle">plastic_bin</text>
-<circle cx="991.0" cy="258.2" r="11.0" fill="#16a34a" stroke="#ffffff" stroke-width="2"/>
-<text x="991.0" y="262.4" font-size="12.649999999999999" fill="#ffffff" font-weight="700" text-anchor="middle">5</text>
-<text x="981.0" y="238.2" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="middle">metal_bin · plastic_bin</text>
+<circle cx="991.0" cy="218.2" r="11.0" fill="#16a34a" stroke="#ffffff" stroke-width="2"/>
+<text x="991.0" y="222.4" font-size="12.649999999999999" fill="#ffffff" font-weight="700" text-anchor="middle">5</text>
+<text x="981.0" y="198.2" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="middle">metal_bin · plastic_bin</text>
 <circle cx="323.2" cy="434.8" r="11.0" fill="#c026d3" stroke="#ffffff" stroke-width="2"/>
 <text x="323.2" y="439.0" font-size="12.649999999999999" fill="#ffffff" font-weight="700" text-anchor="middle">6</text>
 <text x="305.2" y="438.8" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="end">tray_low</text>
@@ -105,15 +105,15 @@
 <circle cx="1144.0" cy="330.0" r="11.0" fill="#2563eb" stroke="#ffffff" stroke-width="2"/>
 <text x="1144.0" y="334.2" font-size="12.649999999999999" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
 <text x="1166.0" y="332.0" font-size="15" fill="#0f172a" font-weight="700" text-anchor="start">transit</text>
-<text x="1166.0" y="351.0" font-size="12.5" fill="#64748b" font-weight="400" text-anchor="start">25 ahead, +1 sideways, +16 up</text>
+<text x="1166.0" y="351.0" font-size="12.5" fill="#64748b" font-weight="400" text-anchor="start">25 ahead, +1 sideways, +21 up</text>
 <circle cx="1144.0" cy="386.0" r="11.0" fill="#0d9488" stroke="#ffffff" stroke-width="2"/>
 <text x="1144.0" y="390.2" font-size="12.649999999999999" fill="#ffffff" font-weight="700" text-anchor="middle">4</text>
 <text x="1166.0" y="388.0" font-size="15" fill="#0f172a" font-weight="700" text-anchor="start">metal_bin</text>
-<text x="1166.0" y="407.0" font-size="12.5" fill="#64748b" font-weight="400" text-anchor="start">24 ahead, +18 sideways, +16 up</text>
+<text x="1166.0" y="407.0" font-size="12.5" fill="#64748b" font-weight="400" text-anchor="start">24 ahead, +18 sideways, +21 up</text>
 <circle cx="1144.0" cy="442.0" r="11.0" fill="#16a34a" stroke="#ffffff" stroke-width="2"/>
 <text x="1144.0" y="446.2" font-size="12.649999999999999" fill="#ffffff" font-weight="700" text-anchor="middle">5</text>
 <text x="1166.0" y="444.0" font-size="15" fill="#0f172a" font-weight="700" text-anchor="start">plastic_bin</text>
-<text x="1166.0" y="463.0" font-size="12.5" fill="#64748b" font-weight="400" text-anchor="start">24 ahead, -19 sideways, +16 up</text>
+<text x="1166.0" y="463.0" font-size="12.5" fill="#64748b" font-weight="400" text-anchor="start">24 ahead, -19 sideways, +21 up</text>
 <circle cx="1144.0" cy="498.0" r="11.0" fill="#c026d3" stroke="#ffffff" stroke-width="2"/>
 <text x="1144.0" y="502.2" font-size="12.649999999999999" fill="#ffffff" font-weight="700" text-anchor="middle">6</text>
 <text x="1166.0" y="500.0" font-size="15" fill="#0f172a" font-weight="700" text-anchor="start">tray_low</text>
@@ -286,24 +286,24 @@
 <text x="1572.0" y="1112.0" font-size="12" fill="#334155" font-weight="400" text-anchor="start">its way to a bin. The pick recorder lets</text>
 <text x="1572.0" y="1128.0" font-size="12" fill="#334155" font-weight="400" text-anchor="start">go of the item here, so it falls back</text>
 <text x="1572.0" y="1144.0" font-size="12" fill="#334155" font-weight="400" text-anchor="start">onto the tray.</text>
-<polyline points="1406.0,1103.0 1406.0,1087.5 1413.3,1075.3 1413.4,1118.6 1413.3,1066.5 1406.0,1042.5" fill="none" stroke="#334155" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="1406.0,1103.0 1406.0,1087.5 1413.3,1075.3 1413.4,1114.1 1413.3,1066.5 1406.0,1042.5" fill="none" stroke="#334155" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
 <polyline points="1406.0,1042.5 1402.7,1004.0" fill="none" stroke="#f59e0b" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="1406.0" cy="1087.5" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
 <circle cx="1413.3" cy="1075.3" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
-<circle cx="1413.4" cy="1118.6" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
+<circle cx="1413.4" cy="1114.1" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
 <circle cx="1413.3" cy="1066.5" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
 <circle cx="1406.0" cy="1042.5" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
 <circle cx="1402.7" cy="1004.0" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
-<polyline points="1604.5,1007.0 1620.0,982.0 1632.2,960.4 1588.8,943.7 1641.0,929.6 1665.0,934.2" fill="none" stroke="#334155" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-<polyline points="1665.0,934.2 1703.5,941.7" fill="none" stroke="#f59e0b" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="1604.5,1007.0 1620.0,982.0 1632.2,960.4 1593.3,935.0 1641.0,909.6 1665.0,914.2" fill="none" stroke="#334155" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="1665.0,914.2 1703.5,921.7" fill="none" stroke="#f59e0b" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="1620.0" cy="982.0" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
 <circle cx="1632.2" cy="960.4" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
-<circle cx="1588.8" cy="943.7" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
-<circle cx="1641.0" cy="929.6" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
-<circle cx="1665.0" cy="934.2" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
-<circle cx="1703.5" cy="941.7" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
-<text x="1262.0" y="1213.0" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="start">25 cm ahead  ·  +1 cm sideways  ·  +16 cm up  ·  gripper 11° down</text>
-<text x="1262.0" y="1235.0" font-size="12" fill="#64748b" font-weight="400" text-anchor="start">pan -0  lift -83  elbow 70  wrist flex 24  roll -85  gripper 3</text>
+<circle cx="1593.3" cy="935.0" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
+<circle cx="1641.0" cy="909.6" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
+<circle cx="1665.0" cy="914.2" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
+<circle cx="1703.5" cy="921.7" r="5.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.5"/>
+<text x="1262.0" y="1213.0" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="start">25 cm ahead  ·  +1 cm sideways  ·  +21 cm up  ·  gripper 11° down</text>
+<text x="1262.0" y="1235.0" font-size="12" fill="#64748b" font-weight="400" text-anchor="start">pan -0  lift -71  elbow 45  wrist flex 37  roll -85  gripper 3</text>
 <rect x="30.0" y="1279.0" width="580.0" height="500.0" rx="18" fill="#ffffff" stroke="#e2e8f0" stroke-width="2"/>
 <circle cx="60.0" cy="1311.0" r="15.0" fill="#0d9488" stroke="#ffffff" stroke-width="2"/>
 <text x="60.0" y="1316.7" font-size="17.25" fill="#ffffff" font-weight="700" text-anchor="middle">4</text>
@@ -346,24 +346,24 @@
 <text x="546.0" y="1562.0" font-size="11" fill="#64748b" font-weight="400" text-anchor="middle">10 cm</text>
 <text x="362.0" y="1601.0" font-size="12" fill="#64748b" font-weight="700" text-anchor="start">Who moves the arm here</text>
 <text x="362.0" y="1620.0" font-size="12" fill="#334155" font-weight="400" text-anchor="start">CARRY then RELEASE for metal items.</text>
-<polyline points="196.0,1627.0 196.0,1611.5 193.8,1597.5 202.2,1607.5 167.4,1566.2 147.7,1554.0" fill="none" stroke="#334155" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="196.0,1627.0 196.0,1611.5 193.8,1597.5 199.9,1604.8 167.4,1566.2 147.7,1554.0" fill="none" stroke="#334155" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
 <polyline points="147.7,1554.0 122.5,1529.1" fill="none" stroke="#f59e0b" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="196.0" cy="1611.5" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
 <circle cx="193.8" cy="1597.5" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
-<circle cx="202.2" cy="1607.5" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
+<circle cx="199.9" cy="1604.8" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
 <circle cx="167.4" cy="1566.2" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
 <circle cx="147.7" cy="1554.0" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
 <circle cx="122.5" cy="1529.1" r="5.2" fill="#0d9488" stroke="#ffffff" stroke-width="1.5"/>
-<polyline points="398.1,1531.0 410.0,1506.0 422.2,1484.4 409.1,1439.8 463.1,1439.7 485.1,1450.3" fill="none" stroke="#334155" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-<polyline points="485.1,1450.3 520.4,1467.5" fill="none" stroke="#f59e0b" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="398.1,1531.0 410.0,1506.0 422.2,1484.4 412.6,1439.0 463.1,1419.7 485.1,1430.3" fill="none" stroke="#334155" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="485.1,1430.3 520.4,1447.5" fill="none" stroke="#f59e0b" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="410.0" cy="1506.0" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
 <circle cx="422.2" cy="1484.4" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
-<circle cx="409.1" cy="1439.8" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
-<circle cx="463.1" cy="1439.7" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
-<circle cx="485.1" cy="1450.3" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
-<circle cx="520.4" cy="1467.5" r="5.2" fill="#0d9488" stroke="#ffffff" stroke-width="1.5"/>
-<text x="52.0" y="1737.0" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="start">24 cm ahead  ·  +18 cm sideways  ·  +16 cm up  ·  gripper 26° down</text>
-<text x="52.0" y="1759.0" font-size="12" fill="#64748b" font-weight="400" text-anchor="start">pan -40  lift -30  elbow 32  wrist flex 24  roll -85  gripper 3</text>
+<circle cx="412.6" cy="1439.0" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
+<circle cx="463.1" cy="1419.7" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
+<circle cx="485.1" cy="1430.3" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
+<circle cx="520.4" cy="1447.5" r="5.2" fill="#0d9488" stroke="#ffffff" stroke-width="1.5"/>
+<text x="52.0" y="1737.0" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="start">24 cm ahead  ·  +18 cm sideways  ·  +21 cm up  ·  gripper 26° down</text>
+<text x="52.0" y="1759.0" font-size="12" fill="#64748b" font-weight="400" text-anchor="start">pan -40  lift -26  elbow 7  wrist flex 44  roll -85  gripper 3</text>
 <rect x="635.0" y="1279.0" width="580.0" height="500.0" rx="18" fill="#ffffff" stroke="#e2e8f0" stroke-width="2"/>
 <circle cx="665.0" cy="1311.0" r="15.0" fill="#16a34a" stroke="#ffffff" stroke-width="2"/>
 <text x="665.0" y="1316.7" font-size="17.25" fill="#ffffff" font-weight="700" text-anchor="middle">5</text>
@@ -406,24 +406,24 @@
 <text x="1151.0" y="1562.0" font-size="11" fill="#64748b" font-weight="400" text-anchor="middle">10 cm</text>
 <text x="967.0" y="1601.0" font-size="12" fill="#64748b" font-weight="700" text-anchor="start">Who moves the arm here</text>
 <text x="967.0" y="1620.0" font-size="12" fill="#334155" font-weight="400" text-anchor="start">CARRY then RELEASE for plastic items.</text>
-<polyline points="801.0,1627.0 801.0,1611.5 814.7,1607.9 805.6,1617.2 843.4,1578.6 853.6,1557.8" fill="none" stroke="#334155" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="801.0,1627.0 801.0,1611.5 814.7,1607.9 808.1,1614.6 843.4,1578.6 853.6,1557.8" fill="none" stroke="#334155" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
 <polyline points="853.6,1557.8 876.0,1530.3" fill="none" stroke="#f59e0b" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="801.0" cy="1611.5" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
 <circle cx="814.7" cy="1607.9" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
-<circle cx="805.6" cy="1617.2" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
+<circle cx="808.1" cy="1614.6" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
 <circle cx="843.4" cy="1578.6" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
 <circle cx="853.6" cy="1557.8" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
 <circle cx="876.0" cy="1530.3" r="5.2" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/>
-<polyline points="1003.9,1531.0 1015.0,1506.0 1027.2,1484.4 1014.1,1439.8 1068.1,1439.5 1090.2,1450.0" fill="none" stroke="#334155" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-<polyline points="1090.2,1450.0 1125.5,1467.1" fill="none" stroke="#f59e0b" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="1003.9,1531.0 1015.0,1506.0 1027.2,1484.4 1017.7,1438.9 1068.1,1419.5 1090.2,1430.0" fill="none" stroke="#334155" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="1090.2,1430.0 1125.5,1447.1" fill="none" stroke="#f59e0b" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="1015.0" cy="1506.0" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
 <circle cx="1027.2" cy="1484.4" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
-<circle cx="1014.1" cy="1439.8" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
-<circle cx="1068.1" cy="1439.5" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
-<circle cx="1090.2" cy="1450.0" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
-<circle cx="1125.5" cy="1467.1" r="5.2" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/>
-<text x="657.0" y="1737.0" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="start">24 cm ahead  ·  -19 cm sideways  ·  +16 cm up  ·  gripper 26° down</text>
-<text x="657.0" y="1759.0" font-size="12" fill="#64748b" font-weight="400" text-anchor="start">pan 44  lift -30  elbow 32  wrist flex 24  roll -85  gripper 3</text>
+<circle cx="1017.7" cy="1438.9" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
+<circle cx="1068.1" cy="1419.5" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
+<circle cx="1090.2" cy="1430.0" r="3.1" fill="#ffffff" stroke="#334155" stroke-width="1.575"/>
+<circle cx="1125.5" cy="1447.1" r="5.2" fill="#16a34a" stroke="#ffffff" stroke-width="1.5"/>
+<text x="657.0" y="1737.0" font-size="12.5" fill="#0f172a" font-weight="700" text-anchor="start">24 cm ahead  ·  -19 cm sideways  ·  +21 cm up  ·  gripper 26° down</text>
+<text x="657.0" y="1759.0" font-size="12" fill="#64748b" font-weight="400" text-anchor="start">pan 44  lift -26  elbow 7  wrist flex 44  roll -85  gripper 3</text>
 <rect x="1240.0" y="1279.0" width="580.0" height="500.0" rx="18" fill="#ffffff" stroke="#e2e8f0" stroke-width="2"/>
 <circle cx="1270.0" cy="1311.0" r="15.0" fill="#c026d3" stroke="#ffffff" stroke-width="2"/>
 <text x="1270.0" y="1316.7" font-size="17.25" fill="#ffffff" font-weight="700" text-anchor="middle">6</text>

@@ -4,14 +4,17 @@ Math does what is predictable and models do what is not: the models only say wha
 and grasp it; every other motion is a minimum-jerk move between named poses.
 
     WAIT      arm at home, doors closed: background difference against the empty tray
-    SETTLE    wait until the image stops changing (timeout: the item keeps rolling -> DROP)
+    SETTLE    wait until the image (nearly) stops changing (timeout: the item keeps rocking -> CLASSIFY anyway)
     CLASSIFY  detect every item over a few settled frames, classify each one, pick a target
     HOVER     move over the tray, gripper open
-    GRASP     the grasper (policy or scripted) runs until the grasp check holds, or times out
+    GRASP     the grasper (policy or scripted) runs until the grasp check holds, or times out; a maybe
+              (lifted with the fingers shut: a thin item, or nothing) and a timeout with the fingers shut
+              are carried too, and the next CLASSIFY tells from the tray whether the item went
     CARRY     transit pose, then the bin of the class, gripper held by position; slip -> HOME
     RELEASE   open the gripper over the bin
     HOME      back to the start pose, then SETTLE and CLASSIFY again (the scene has changed)
     DROP      arm at home: the ESP32 doors open and close; for `other`, failed and stuck items
+    RECOVER   a move jammed: let go, back the way the arm came, HOME, try again
 
 All hardware comes in through small interfaces (see box_pipeline.py for the real ones and
 tests/test_box_pipeline.py for fakes), so this module has no side effects on import.
@@ -26,6 +29,7 @@ from dataclasses import dataclass
 import paced_move
 from box_logic import (
     GRIPPER,
+    GRIPPER_LOAD,
     JOINT_KEYS,
     BackgroundTrigger,
     GraspCheck,
@@ -194,6 +198,15 @@ class BoxPipeline:
         self.failed: list = []  # (box, attempts) of items that were not picked
         self.target: Item | None = None
         self.drops_in_a_row = 0
+        self.move_from: dict | None = None  # where the current move leg started: the way back when it jams
+        self.jam: paced_move.MoveError | None = None  # why the arm stopped
+        self.jams = 0  # since the last release over a bin
+        self.peak_load: float | None = None  # strongest gripper load of the last grasp attempt
+        self.grasp_reason = ""  # GraspCheck.reason of the last grasp
+        self.unverified: list | None = None  # box of an item carried on a maybe: the tray tells after HOME
+        self.seen_items = 0  # items on the tray when the target was chosen
+        self.from_timeout = False  # the carry starts where the grasp timed out, maybe low in the tray
+        self.empty_carries = 0  # maybes in a row that left the item on the tray (it may have moved)
         self.state = "START"
 
     # -- low level ------------------------------------------------------------------------------
@@ -248,6 +261,7 @@ class BoxPipeline:
         for leg in ([waypoint] if waypoint else []) + [target]:
             if waypoint and leg is target:  # the second leg starts from where the arm is
                 start = self.move_start()
+            self.move_from = self.joints(self.observe())
             result = paced_move.run(start, leg, speed=m["speed_deg_s"], min_s=m["min_move_s"], fps=m["fps"],
                                     observe=self.observe, send=self.send, clock=self.clock, check=self.check,
                                     lag_deg=m.get("lag_deg", paced_move.LAG_DEG), on_tick=on_tick,
@@ -353,8 +367,9 @@ class BoxPipeline:
             if settled:
                 return "CLASSIFY"
             if now - started > t["settle_timeout_s"]:
+                # A round can rocks for 20-30 s (2026-12-01): classify it anyway, the pick model copes
                 self.log("never_settled", seconds=round(now - started, 1))
-                return "DROP"
+                return "CLASSIFY"
 
     def classify_tray(self):
         t = self.cfg["trigger"]
@@ -371,16 +386,42 @@ class BoxPipeline:
         occupied = self.trigger.occupied(last)
         self.log("classified", occupied=occupied,
                  items=[{"cls": it.cls, "box": [round(v) for v in it.box], **it.info} for it in items])
+        if self.unverified is not None:
+            self.check_carry(items)
         self.target = choose_target(items, self.failed, self.cfg["grasp"]["max_attempts"])
         if self.target is not None:
+            self.seen_items = len(items)
             self.drops_in_a_row = 0
             self.log("target", cls=self.target.cls, box=[round(v) for v in self.target.box])
             return "HOVER"
         if items or occupied:
             return "DROP"
         self.failed.clear()
-        self.drops_in_a_row = 0
+        self.drops_in_a_row = self.empty_carries = 0
         return "WAIT"
+
+    def check_carry(self, items: list[Item]):
+        """After a carry on a maybe (a thin item, or a timeout with the fingers shut): is the item gone
+        from the tray? Gone: nothing at its place and fewer items than before (one that was only pushed
+        elsewhere is still counted). Otherwise a failed attempt; it may have moved, so maybes in a row
+        also count, and after max_attempts the item is given up."""
+        box, self.unverified = self.unverified, None
+        max_attempts = self.cfg["grasp"]["max_attempts"]
+        if len(items) < self.seen_items and not any(iou(it.box, box) > 0.1 for it in items):
+            self.log("sort_confirmed", box=[round(v) for v in box])
+            self.failed = [(b, n) for b, n in self.failed if iou(b, box) <= 0.3]
+            self.empty_carries = 0
+            return
+        if not items:  # nothing detected, yet not fewer than before: nothing to count against
+            return
+        self.empty_carries += 1
+        item = max(items, key=lambda it: iou(it.box, box))
+        attempts = max(record_failure(self.failed, item.box), self.empty_carries)
+        self.log("carried_nothing", cls=item.cls, attempt=attempts, of=max_attempts)
+        if attempts >= max_attempts:
+            self.failed.append((list(item.box), max_attempts))  # choose_target leaves it to the doors
+            self.empty_carries = 0
+            self.log("gave_up", cls=item.cls, box=[round(v) for v in item.box])
 
     def hover(self):
         # A pick model starts with the gripper as open as it was when its demos started
@@ -399,10 +440,20 @@ class BoxPipeline:
             if limits is not None:
                 limits("move")
         if grasped:
+            self.unverified = list(self.target.box) if self.grasp_reason == "closed" else None
+            return "CARRY"
+        gripper = self.observe()[GRIPPER]
+        if g.get("timeout_carry_deg") is not None and gripper <= g["timeout_carry_deg"]:
+            # The fingers are shut on something or nothing: opening here dropped a lifted jug into a corner
+            # the model could not grasp from (2026-12-01). Carry it to the bin; the tray tells after HOME.
+            self.grasped_at, self.unverified, self.from_timeout = gripper, list(self.target.box), True
+            self.log("timeout_carry", cls=cls, gripper=round(gripper, 1),
+                     peak_load=None if self.peak_load is None else round(self.peak_load))
             return "CARRY"
         attempts = record_failure(self.failed, self.target.box)
-        self.log("grasp_failed", cls=cls, attempt=attempts, of=g["max_attempts"])
-        # Let go of whatever is half-held, over the tray
+        self.log("grasp_failed", cls=cls, attempt=attempts, of=g["max_attempts"],
+                 peak_load=None if self.peak_load is None else round(self.peak_load))
+        # The fingers are open: nothing is held
         self.move_to({**self.joints(self.observe()), GRIPPER: self.cfg["motion"]["gripper_open"]}, cls)
         if attempts < g["max_attempts"]:
             return "HOVER"
@@ -414,18 +465,24 @@ class BoxPipeline:
         g, cls = self.cfg["grasp"], self.target.cls
         self.grasper.reset(self.joints(self.observe()) | {GRIPPER: self.command[GRIPPER]})
         check = GraspCheck(self.poses["hover"], g["blocked_deg"], g["lift_joint"], g["lift_deg"], g["hold_s"],
-                           g.get("still_deg_s", 25.0))
-        started = self.clock.now()
+                           g.get("still_deg_s", 25.0), g.get("held_load"), g.get("closed_deg"),
+                           g.get("closed_hold_s", 0.5), g.get("twitch_s", 0.0))
+        started, self.peak_load = self.clock.now(), None
         while self.clock.now() - started < g["timeout_s"]:
             began = self.clock.now()
             self.check()
             obs = self.observe()
             self.send(self.grasper.action(obs))
-            ok = check.update(self.clock.now(), self.joints(obs), self.command)
+            if obs.get(GRIPPER_LOAD) is not None:  # the strongest squeeze of the attempt, for the log
+                self.peak_load = max(self.peak_load or 0.0, abs(float(obs[GRIPPER_LOAD])))
+            ok = check.update(self.clock.now(), {**self.joints(obs), GRIPPER_LOAD: obs.get(GRIPPER_LOAD)},
+                              self.command)
             self.hooks.frame(obs, cls, state=f"GRASP {self.clock.now() - started:.1f}s")
             if ok:
-                self.grasped_at = obs[GRIPPER]
-                self.log("grasped", cls=cls, gripper=round(obs[GRIPPER], 1),
+                self.grasped_at, self.grasp_reason = obs[GRIPPER], check.reason
+                load = obs.get(GRIPPER_LOAD)
+                self.log("grasped", cls=cls, gripper=round(obs[GRIPPER], 1), by=check.reason,
+                         load=None if load is None else round(float(load)),
                          seconds=round(self.clock.now() - started, 1))
                 return True
             self.tick(began)
@@ -441,7 +498,9 @@ class BoxPipeline:
                 return False
             return True
 
-        for pose in ("transit", f"{cls}_bin"):
+        # After a timeout the arm may be low in the tray: up to hover first, as before a new attempt
+        first, self.from_timeout = ("hover",) if self.from_timeout else (), False
+        for pose in (*first, "transit", f"{cls}_bin"):
             if not self.move_to({**self.poses[pose], GRIPPER: holding}, cls, on_step=watch):
                 return "HOME"
         return "RELEASE"
@@ -450,9 +509,14 @@ class BoxPipeline:
         m, cls = self.cfg["motion"], self.target.cls
         self.move_to({**self.joints(self.observe()), GRIPPER: m["gripper_open"]}, cls)
         self.hold(m["release_s"], cls)
-        self.log("sorted", cls=cls)
-        # A sorted item frees its place: forget failures recorded there
-        self.failed = [(box, n) for box, n in self.failed if iou(box, self.target.box) <= 0.3]
+        self.jams = 0
+        if self.unverified is None:
+            self.log("sorted", cls=cls)
+            # A sorted item frees its place: forget failures recorded there
+            self.failed = [(box, n) for box, n in self.failed if iou(box, self.target.box) <= 0.3]
+            self.empty_carries = 0
+        else:
+            self.log("sorted", cls=cls, maybe=True)  # check_carry confirms it from the tray
         return "HOME"
 
     def home(self):
@@ -483,10 +547,28 @@ class BoxPipeline:
             return "WAIT"
         return "SETTLE"
 
+    def recover(self):
+        """A move jammed (an item caught on the box, 2026-12-01): stop pushing, let go, go back the way
+        the arm came (it was free there), then home and look again. Too many in a row, or the way back
+        jams too: the error ends the run, and a person has to look."""
+        error, back, gripper = self.jam, self.move_from, self.cfg["motion"]["gripper_open"]
+        self.jams += 1
+        self.log("jammed", error=str(error), in_a_row=self.jams)
+        if self.jams >= self.cfg["motion"].get("max_jams", 3):
+            raise error
+        self.send({**self.joints(self.observe()), GRIPPER: self.command[GRIPPER]})  # relax where it is
+        self.hold(0.5, "yolo")
+        self.move_to({**self.joints(self.observe()), GRIPPER: gripper}, "yolo")
+        self.hold(self.cfg["motion"]["release_s"], "yolo")
+        self.move_to({**back, GRIPPER: gripper}, "yolo")
+        self.unverified, self.from_timeout = None, False
+        return "HOME"
+
     # -- loop -----------------------------------------------------------------------------------
 
     HANDLERS = {"WAIT": "wait", "SETTLE": "settle", "CLASSIFY": "classify_tray", "HOVER": "hover",
-                "GRASP": "grasp", "CARRY": "carry", "RELEASE": "release", "HOME": "home", "DROP": "drop"}
+                "GRASP": "grasp", "CARRY": "carry", "RELEASE": "release", "HOME": "home", "DROP": "drop",
+                "RECOVER": "recover"}
 
     def run(self, max_states: int | None = None):
         """Run until stopped. max_states limits the number of state changes (tests)."""
@@ -503,6 +585,10 @@ class BoxPipeline:
                 self.state = getattr(self, self.HANDLERS[self.state])()
             except Paused:
                 self.state = self.wait_while_paused()
+            except paced_move.MoveError as error:
+                if self.state == "RECOVER":  # the way back jammed too
+                    raise
+                self.jam, self.state = error, "RECOVER"
             count += 1
 
     def wait_while_paused(self):

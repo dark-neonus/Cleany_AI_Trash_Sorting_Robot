@@ -10,6 +10,10 @@ poses: config/poses.yaml
 # right of it are not part of it: YOLO took the left one for an item). Set 2026-11-23.
 trigger:
   tray_region: [150, 90, 450, 480]
+  # Centre of the drop mechanism (the two doors) in the same image, measured from an empty tray with
+  # scripts/tools/drop_center.py (assets/empty_tray.jpg, 2026-12-02): the mean of the corners of the floor between the
+  # four slits. The pick recorder stores it with every frame; the pick model (v2) gets the item's box relative to it.
+  drop_center: [299.0, 329.5]
   pixel_diff: 25            # brightness change (0-255, after a 4x4 blur) that counts as changed
   item_diff: 22             # colour change from the empty tray (0-255) that counts as item; new edges count too (box_logic.change_mask)
   min_changed_share: 0.12   # a YOLO box with less of its area changed is dropped: the arm (<= 0.07 on the
@@ -17,9 +21,10 @@ trigger:
   occupied_fraction: 0.004  # share of changed tray pixels vs the empty reference: "something is there"
   reference_shift_cells: 1  # a 4x4 cell that matches the reference within this many cells is unchanged: the
                             # arm stops at home a few px off (1.3 % changed after a sort, 0 with 1 cell; 2026-11-30)
-  still_fraction: 0.002     # share changed between consecutive frames below which the scene is still
+  still_fraction: 0.02      # share changed between consecutive frames below which the scene is still: a rocking
+                            # can changes 0.1-2.6 % per frame for 20-30 s (2026-12-01), a hand far more
   settle_s: 0.5             # still for this long before classifying
-  settle_timeout_s: 8       # never settles (keeps rolling): drop it
+  settle_timeout_s: 8       # never settles (keeps rocking): classify it anyway
   classify_frames: 6        # settled frames whose detections and embeddings are averaged
   yolo_every_n: 5           # WAIT also triggers on a YOLO detection, checked every n-th frame
 
@@ -41,11 +46,15 @@ classifier:
   crop_pad: 0.15
   yolo_min_conf: 0.6
 
+display:
+  fps: 10                   # live view window (--display) only; the recording keeps every frame (up to 30 fps)
+
 grasp:
-  model: cleany-ai/setupv3_act_dino_pick_20261130_0210  # pick model for --grasp policy (Hub repo or pretrained_model
-                            # folder; GRASP_MODEL overrides it): the pilot, 32 episodes, first grasps on the arm 2026-11-30
+  model: latest             # pick model for --grasp policy: latest (newest upload, tested or not), a Hub repo or a
+                            # pretrained_model folder; GRASP_MODEL overrides it
   task: "Pick up the item"
-  policy_start_gripper: 30  # pick model only: gripper at hover (0-100), as start.hover_gripper in pick_recording.yaml
+  policy_start_gripper: 3   # pick model only: gripper at hover (0-100), as start.hover_gripper in pick_recording.yaml: the demos
+                            # start about closed (66 of 83 at 0.02-0.03), 30 made the plan's shoulder lift 4 -> 13 deg off (offline, 2026-12-01)
   policy_n_action_steps: null  # pick model only: n = run the model every n-th step and play its chunk in between
                             # (no temporal ensembling). 5 ran at 28 Hz but twitched and oscillated on the arm
                             # (2026-11-30); null: the model's own setting (ensembling, a pass every step, ~22 Hz)
@@ -54,6 +63,14 @@ grasp:
   still_deg_s: 25           # blocked counts only while the fingers move slower than this: the follower's gripper trails a
                             # squeeze by ~21 deg while closing, which ended regrasps in the recorder (soft bottle: 10-16)
   blocked_deg: 4            # measured gripper this far above the commanded one: fingers blocked
+  held_load: null           # |gripper Present_Load| (0.1 % duty) at least this, lifted and still: held too. Off: on
+                            # 2026-12-01 a thin held item read 52-96, an empty closed gripper 28-52 (no margin)
+  closed_deg: 6             # lifted, fingers still and shut to this or less for closed_hold_s: maybe a thin item (a
+                            # handle read 2.0-2.2, empty 1.7-2.7). Carried; the tray tells after HOME. null: off
+  closed_hold_s: 0.5
+  twitch_s: 0.2             # the pick model twitches in the air holding an item: shorter breaks keep the hold time
+  timeout_carry_deg: 25     # at the timeout, fingers this shut or more: carry instead of opening in the air (a
+                            # lifted jug fell into a corner, 2026-12-01); hover opens them to 30. null: always open
   lift_joint: shoulder_lift.pos
   lift_deg: 8               # raised: lift joint back this far from its lowest point of the attempt
   max_attempts: 3           # then the item counts as other and goes to the mixed bin
@@ -69,6 +86,7 @@ motion:
   # 10 deg/step, run_box_pipeline.sh), which the pick model keeps so it moves as in its demos. With those, a
   # 70 deg/s plan waited for the lagging arm: home -> hover took 3.3 s instead of 1.5 (2026-11-30).
   servo_limits: {max_velocity_deg_s: 150, acceleration: 40, max_step_deg: 20}
+  max_jams: 3               # a jammed move is recovered (let go, back, home); the 3rd in a row ends the run
   min_move_s: 0.6           # speed and shortest move as the pick recorder's scripted moves (pick_recording.yaml)
   # approach:               # OFF: hold joints back on the way to a pose (box_logic.approach_waypoint, docs/motion.md).
   #   home: {shoulder_lift: -80}   # Elbow-first into home measured slightly smoother, but 10 degrees further the

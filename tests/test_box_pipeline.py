@@ -25,6 +25,7 @@ from box_logic import (
 )
 from box_states import BoxPipeline, DoorError, DoorSequencer, Hooks, ScriptedGrasper, Stop
 from dino_classifier import Gallery, decide, normalise
+from paced_move import MoveError
 
 CONFIG = yaml.safe_load(open(__import__("pathlib").Path(__file__).parents[1] / "config" / "box_pipeline.yaml"))
 
@@ -233,6 +234,7 @@ class World:
         self.arriving, self.items, self.observed = list(items), [], 0
         self.joints = dict(POSES["home"])
         self.holding = False
+        self.released = False  # the last opening let go of an item
         self.grasp_works = grasp_works
         self.events = []
         self.drops = 0
@@ -251,6 +253,7 @@ class World:
         if self.grasp_works and self.items and self.joints[GRIPPER] > 20 >= action[GRIPPER]:
             self.holding = True
         elif action[GRIPPER] > 30:
+            self.released |= self.holding
             self.holding = False
         self.joints = dict(action)
         if self.holding:
@@ -277,8 +280,9 @@ class World:
 
     def log(self, event, **data):
         self.events.append((event, data))
-        if event == "sorted":
+        if event == "sorted" and self.released:
             self.items = [it for it in self.items if it[0] != data["cls"]][:]  # the item left the tray
+        self.released = self.released and event != "sorted"
 
     def run(self, seconds):
         """Run the pipeline for this many simulated seconds (WAIT never ends by itself)."""
@@ -310,11 +314,90 @@ def test_other_item_goes_through_the_door_with_the_arm_at_home():
 
 
 def test_failed_grasps_end_in_the_mixed_bin():
+    """Fingers shut on nothing look like a thin item: carried, and the tray shows the item stayed."""
     world = World([("plastic", (300, 200))], grasp_works=False)
     world.run(seconds=120)
-    failures = [d["attempt"] for e, d in world.events if e == "grasp_failed"]
-    assert failures == [1, 2, 3]
+    assert [d["by"] for e, d in world.events if e == "grasped"] == ["closed"] * 3
+    assert [d["attempt"] for e, d in world.events if e == "carried_nothing"] == [1, 2, 3]
+    assert "sort_confirmed" not in world.names()
     assert "gave_up" in world.names() and world.drops == 1
+
+
+def test_an_item_only_pushed_elsewhere_is_not_confirmed():
+    """An empty grab that shoves the item aside: its old place is empty, but the tray has as many items."""
+    world = World([("plastic", (300, 200))], grasp_works=False)
+    spots = [(180, 120), (320, 320), (180, 320), (320, 120)]
+
+    def log(event, **data):
+        world.events.append((event, data))
+        if event == "grasped" and world.items:
+            world.items = [(world.items[0][0], spots[world.names().count("grasped") % len(spots)])]
+
+    world.log = log
+    world.run(seconds=120)
+    assert "sort_confirmed" not in world.names()
+    assert [d["attempt"] for e, d in world.events if e == "carried_nothing"] == [1, 2, 3]
+    assert "gave_up" in world.names() and world.drops == 1
+
+
+def test_open_fingers_at_the_timeout_are_a_failed_attempt():
+    world = World([("plastic", (300, 200))], grasp_works=False)
+    config = {**CONFIG, "grasp": {**CONFIG["grasp"], "closed_deg": None}}
+    clock = FakeClock()
+    grasper = ScriptedGrasper(POSES, CONFIG["motion"], close_to=40.0)  # never closes past 25
+    pipeline = BoxPipeline(world, world.detector, world.classify, grasper, world, POSES, config, Hooks(world.log),
+                           clock=clock, should_stop=lambda: clock.t > 150)
+    with pytest.raises(Stop):
+        pipeline.run()
+    assert [d["attempt"] for e, d in world.events if e == "grasp_failed"] == [1, 2, 3]
+    assert "timeout_carry" not in world.names() and world.drops == 1
+
+
+def test_a_maybe_that_took_the_item_is_confirmed_by_the_tray():
+    """A thin item: the fingers close to where nothing stops them, yet the item is carried away."""
+    world = World([("plastic", (300, 200))])
+    world.send = lambda action, send=world.send: (send(action), world.joints.update(
+        {GRIPPER: action[GRIPPER]}))  # held, but the fingers shut all the way
+    world.run(seconds=60)
+    assert ("grasped" in world.names() and [d["by"] for e, d in world.events if e == "grasped"] == ["closed"])
+    assert ("sorted", {"cls": "plastic", "maybe": True}) in world.events
+    assert "sort_confirmed" in world.names() and "carried_nothing" not in world.names()
+    assert world.items == [] and world.drops == 0
+
+
+class JammingWorld(World):
+    """The carried item catches on the box: past shoulder_pan 20 the arm stops while the fingers are shut."""
+
+    def __init__(self, items, jams):
+        super().__init__(items)
+        self.jams_left, self.stuck = jams, False
+
+    def send(self, action):
+        past = action["shoulder_pan.pos"] > 20 and action[GRIPPER] <= 20
+        if past and self.jams_left and not self.stuck:
+            self.stuck, self.jams_left = True, self.jams_left - 1
+        if self.stuck and action[GRIPPER] > 30:
+            self.stuck = False  # let go
+        super().send({**action, "shoulder_pan.pos": 20.0} if self.stuck else action)
+
+
+def test_a_jammed_carry_lets_go_goes_back_and_tries_again():
+    world = JammingWorld([("plastic", (300, 200))], jams=1)
+    world.run(seconds=120)
+    names = world.names()
+    assert names.count("jammed") == 1
+    assert names.index("jammed") < names.index("sorted") and world.items == []
+    assert world.joints == POSES["home"]
+
+
+def test_jamming_again_and_again_ends_the_run():
+    world = JammingWorld([("plastic", (300, 200))], jams=99)
+    clock = FakeClock()
+    pipeline = BoxPipeline(world, world.detector, world.classify, ScriptedGrasper(POSES, CONFIG["motion"]), world,
+                           POSES, CONFIG, Hooks(world.log), clock=clock, should_stop=lambda: clock.t > 300)
+    with pytest.raises(MoveError):
+        pipeline.run()
+    assert [d["in_a_row"] for e, d in world.events if e == "jammed"] == [1, 2, 3]
 
 
 def test_stop_request_ends_the_run():
@@ -523,6 +606,31 @@ def test_fingers_stopped_by_an_item_are_a_grasp():
     fired = [check.update(t / 30, {"shoulder_lift.pos": -12.0, "gripper.pos": 18.0 - 0.2 * t}, {"gripper.pos": 0.0})
              for t in range(1, 20)]  # stopped on the item (a soft bottle creeps 6 deg/s)
     assert any(fired)
+
+
+def thin_item_grasp(held_load, load):
+    """A jug lifted by its handle: the gripper closes as far as on nothing (1.7 vs 1.0 commanded)."""
+    check = GraspCheck({"shoulder_lift.pos": -20.0}, held_load=held_load)
+    check.update(0.0, {"shoulder_lift.pos": 25.0, "gripper.pos": 1.7, "gripper.load": load}, {"gripper.pos": 1.0})
+    fired = [check.update(t / 30, {"shoulder_lift.pos": 0.0, "gripper.pos": 1.7, "gripper.load": load},
+                          {"gripper.pos": 1.0}) for t in range(1, 20)]
+    return any(fired), check.reason
+
+
+def test_a_twitch_in_the_air_does_not_restart_the_hold():
+    check = GraspCheck({"shoulder_lift.pos": -20.0}, closed_deg=6, closed_hold_s=0.5, twitch_s=0.2)
+    check.update(0.0, {"shoulder_lift.pos": 25.0, "gripper.pos": 2.0}, {"gripper.pos": 1.0})  # lowest point
+    fired = []
+    for t in range(1, 25):  # lifted, fingers shut; the arm twitches down for one step at 0.2 s
+        lift = 20.0 if t == 6 else 0.0
+        fired.append(check.update(t / 30, {"shoulder_lift.pos": lift, "gripper.pos": 2.0}, {"gripper.pos": 1.0}))
+    assert fired.index(True) == 15 and check.reason == "closed"  # 0.5 s after the first raised step, no restart
+
+
+def test_a_thin_item_counts_only_by_load_and_only_when_set():
+    assert thin_item_grasp(None, 400) == (False, "")  # off by default: position only, as before
+    assert thin_item_grasp(250, 100) == (False, "")  # empty close: little load
+    assert thin_item_grasp(250, -400) == (True, "load")  # the sign depends on the direction
 
 
 def test_mean_pooling_skips_the_class_and_register_tokens():
