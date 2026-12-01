@@ -13,10 +13,46 @@ From the repository root, after `make setup` and `.venv/bin/hf auth login`. Each
 Stop anything that moves the arm with `exit` + Enter or Ctrl+C (the arm goes home first); the red
 emergency stop window releases the torque. Details: [docs/scripts.md](docs/scripts.md).
 
-**Before a session**: latest code, and the dataset from the Hub (one person records at a time)
+**Before a session**: get the latest code, then what you need from below
 
 ```bash
-git pull && scripts/dataset/sync.sh pull pick
+git pull
+```
+
+### Pull from Hugging Face
+
+Needs `.venv/bin/hf auth login` once. `git pull` brings only code and configs: data and models come from
+the commands below.
+
+**Data**, before recording or training. Replaces `data/pick/episodes/` (the recorded episodes) and
+`data/pick/items/` (item records, crops, YOLO frames) with the Hub's copy. The old folders are kept as
+`*.before_pull` (until the next pull); refused if you have more episodes or records than the Hub (push first).
+
+```bash
+scripts/dataset/sync.sh pull pick
+```
+
+**Newest models**, to try what was trained last. Downloads the latest detector and pick model of this setup
+(by the date in their names) and prints how to use them. It changes no config, so the pipeline keeps using
+the old ones until you do what it prints.
+
+```bash
+.venv/bin/python scripts/common/models.py latest
+```
+
+The next two download the models the configs are **set to**, which may be older than the newest. You only
+need them ahead of time (to run without internet): the pipeline downloads these itself on first use.
+
+The pick model (`grasp.model` in `config/box_pipeline.yaml`)
+
+```bash
+.venv/bin/hf download cleany-ai/setupv3_act_dino_pick_20261130_0210
+```
+
+The item detector (`models.yolo` in `config/default.yaml`)
+
+```bash
+.venv/bin/python scripts/common/models.py yolo
 ```
 
 ### Record the pick dataset
