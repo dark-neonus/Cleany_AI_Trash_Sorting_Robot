@@ -132,8 +132,9 @@ def run_panel(status: Status, commands: Commands, stop, title: str, tray_region,
     last_label.pack(padx=16, anchor="w")
 
     registry = registry or Registry()
+    positions_view = None
     if positions is not None:
-        PositionsView(body, positions[0], registry, commands, status, positions[1])
+        positions_view = PositionsView(body, positions[0], registry, commands, status, positions[1])
     library = LibraryView(body, registry, commands, status, on_add=lambda: commands.put("add_object"),
                           is_ready=lambda: status.phase == "READY")
 
@@ -240,6 +241,8 @@ def run_panel(status: Status, commands: Commands, stop, title: str, tray_region,
             bar.create_rectangle(0, 0, 940 * min(1.0, s.elapsed / s.timeout), 18, fill=color, width=0)
             bar.create_text(470, 9, text=f"{s.elapsed:4.1f} s / {s.timeout:g} s")
         library.refresh()
+        if positions_view is not None:
+            positions_view.refresh()
         for command, _, _, phases in BUTTONS:
             enabled = s.phase in phases and (command != "discard" or s.phase == "RECORDING" or bool(s.pending))
             widgets[command].config(state=tk.NORMAL if enabled else tk.DISABLED)
