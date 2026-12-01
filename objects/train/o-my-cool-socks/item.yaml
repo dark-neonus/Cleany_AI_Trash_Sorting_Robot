@@ -6,7 +6,7 @@ design: my-cool-socks
 copies: 1
 crushed: false
 target: 3
-recorded: 6
+recorded: 0
 source:
   photo: recorder
   session: 20261130T233541799
