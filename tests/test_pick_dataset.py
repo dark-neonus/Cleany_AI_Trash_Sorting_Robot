@@ -26,7 +26,8 @@ def frame(rng):
             "observation.images.front": rng.integers(0, 255, (48, 64, 3), dtype=np.uint8),
             "observation.images.wrist": rng.integers(0, 255, (36, 64, 3), dtype=np.uint8),
             **{f"motors.{k}": rng.random(6, dtype=np.float32) for k in ("velocity", "load", "current", "temperature", "voltage")},
-            "item.embedding": rng.random(DIM, dtype=np.float32), "item.box": rng.random(4, dtype=np.float32),
+            "item.embedding": rng.random(DIM, dtype=np.float32), "observation.item_box": rng.random(4, dtype=np.float32) * 600,
+            "observation.drop_center": np.array([299.0, 329.5], np.float32),
             "task": "Pick up the metal item"}
 
 

@@ -51,6 +51,7 @@ from box_logic import (  # noqa: E402
 )
 from box_states import BoxPipeline, Clock, DoorSequencer, Hooks, ScriptedGrasper, Stop  # noqa: E402
 from comm_retry import retry  # noqa: E402
+from item_box import ITEM_BOX  # noqa: E402
 from motor_state import JOINTS as MOTOR_JOINTS  # noqa: E402
 from motor_state import Normaliser, read_extras  # noqa: E402
 from pick_grasper import PickGrasper, check_pick_model  # noqa: E402
@@ -157,7 +158,8 @@ class SimulatedDoor:
         time.sleep(0.5)
 
 
-def make_pick_grasper(policy: Policy, robot, calibration_dir: Path, start_gripper: float) -> PickGrasper:
+def make_pick_grasper(policy: Policy, robot, calibration_dir: Path, start_gripper: float,
+                      drop_center=None) -> PickGrasper:
     """The pick model on the connected follower, with the normalisation the dataset was recorded with."""
     cameras = check_pick_model(policy.config.input_features)
     missing = [c for c in cameras if c not in robot.cameras]
@@ -167,7 +169,7 @@ def make_pick_grasper(policy: Policy, robot, calibration_dir: Path, start_grippe
     protection = float(robot.bus.read("Protection_Current", "gripper", normalize=False))
     return PickGrasper(policy.predict, policy.reset, lambda: retry(read_extras, robot.bus, ("current", "load")),
                        Normaliser.from_calibration(robot.bus.calibration), Normaliser.from_calibration(leader),
-                       protection, cameras, start_gripper)
+                       protection, cameras, start_gripper, drop_center, ITEM_BOX in policy.config.input_features)
 
 
 def dry_run_poses() -> dict:
@@ -263,7 +265,8 @@ def main():
         if policy is not None:
             try:  # before anything moves: a wrong model must not leave the arm connected
                 grasper = make_pick_grasper(policy, robot, Path(args.calibration_dir),
-                                            config["grasp"]["policy_start_gripper"])
+                                            config["grasp"]["policy_start_gripper"],
+                                            config["trigger"].get("drop_center"))
             except BaseException:
                 robot.disconnect()
                 raise

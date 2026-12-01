@@ -97,7 +97,8 @@ class DatasetRecorder:
         embedding = item["embedding"] if item["embedding"] is not None else np.zeros(dim, np.float32)
         self.task = task
         self.item = {"item.embedding": np.asarray(embedding, np.float32),
-                     "item.box": np.asarray(item["box"], np.float32)}
+                     "observation.item_box": np.asarray(item["box"], np.float32),  # raw pixels, x0 y0 x1 y1
+                     "observation.drop_center": np.asarray(item["drop_center"], np.float32)}
 
     def add(self, obs: dict, action: dict, extras: dict):
         positions = self.fn.positions(obs)

@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from lerobot.configs import PreTrainedConfig
+from lerobot.configs import FeatureType, PolicyFeature, PreTrainedConfig
 from lerobot.policies.act.configuration_act import ACTConfig
 
 
@@ -31,6 +31,12 @@ class ACTDinoConfig(ACTConfig):
     n_action_steps: int = 1
     temporal_ensemble_coeff: float | None = 0.01
 
+    # The item's position as an input (pick dataset v2): the model gets the item's YOLO box relative to the drop
+    # mechanism's centre (dx, dy, width, height) as ACT's environment state. The dataset holds the raw
+    # pixels (observation.item_box, observation.drop_center) and processor_act_dino.ItemStateStep works the
+    # relative values out, at training and at run time alike. False: as the models trained before v2.
+    item_box: bool = False
+
     # The ResNet that ACT builds and this policy replaces: no weights to download.
     pretrained_backbone_weights: str | None = None
 
@@ -38,3 +44,9 @@ class ACTDinoConfig(ACTConfig):
         super().__post_init__()
         if self.dino_height < 16 or self.dino_width < 16:
             raise ValueError(f"dino_height/dino_width too small: {self.dino_height}x{self.dino_width}")
+
+    def validate_features(self) -> None:
+        if self.item_box and "observation.environment_state" not in (self.input_features or {}):
+            self.input_features = {**(self.input_features or {}),
+                                   "observation.environment_state": PolicyFeature(FeatureType.ENV, (4,))}
+        super().validate_features()

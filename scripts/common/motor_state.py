@@ -110,7 +110,9 @@ def dataset_features(cameras: dict[str, tuple[int, int]], embedding_dim: int) ->
     """LeRobot features of the pick dataset. cameras: {name: (height, width)}.
 
     Only `observation.*` and `action` reach a policy (lerobot's dataset_to_policy_features skips
-    other keys): `motors.*` and `item.*` are recorded for later experiments, not trained on."""
+    other keys): `motors.*` and `item.embedding` are recorded for later experiments, not trained on.
+    `observation.item_box` and `observation.drop_center` (pixels, constant per episode) are what act_dino
+    turns into the item's position relative to the drop mechanism (item_box.py)."""
     features = {
         "observation.state": {"dtype": "float32", "shape": (len(STATE_NAMES),), "names": STATE_NAMES},
         "action": {"dtype": "float32", "shape": (len(ACTION_NAMES),), "names": ACTION_NAMES},
@@ -121,5 +123,7 @@ def dataset_features(cameras: dict[str, tuple[int, int]], embedding_dim: int) ->
     for name in EXTRA_REGISTERS:
         features[f"motors.{name}"] = {"dtype": "float32", "shape": (len(JOINTS),), "names": list(JOINTS)}
     features["item.embedding"] = {"dtype": "float32", "shape": (embedding_dim,), "names": None}
-    features["item.box"] = {"dtype": "float32", "shape": (4,), "names": ["x0", "y0", "x1", "y1"]}
+    # Where the item is, raw (item_box.py): what the pick model gets is worked out from these at training time
+    features["observation.item_box"] = {"dtype": "float32", "shape": (4,), "names": ["x0", "y0", "x1", "y1"]}
+    features["observation.drop_center"] = {"dtype": "float32", "shape": (2,), "names": ["x", "y"]}
     return features

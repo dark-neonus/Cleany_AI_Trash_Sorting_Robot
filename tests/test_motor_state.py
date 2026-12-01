@@ -58,5 +58,6 @@ def test_training_state_and_features():
     assert state.tolist()[-2:] == [0.5, -0.5] and len(state) == len(STATE_NAMES)
     features = dataset_features({"front": (480, 640), "wrist": (360, 640)}, embedding_dim=384)
     policy_inputs = [k for k in features if k.startswith("observation")]
-    assert policy_inputs == ["observation.state", "observation.images.front", "observation.images.wrist"]
+    assert policy_inputs == ["observation.state", "observation.images.front", "observation.images.wrist",
+                             "observation.item_box", "observation.drop_center"]
     assert features["item.embedding"]["shape"] == (384,)

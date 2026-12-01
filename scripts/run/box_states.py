@@ -147,7 +147,7 @@ class ScriptedGrasper:
         self.plan: list[dict] = []
         self.position, self.rate, self.last = 0.0, 1.0, None
 
-    def reset(self, start: dict):
+    def reset(self, start: dict, box=None):
         m = self.motion
         opened = {**self.poses["tray_low"], GRIPPER: m["gripper_open"]}
         closed = {**opened, GRIPPER: self.close_to}
@@ -463,7 +463,7 @@ class BoxPipeline:
     def run_grasper(self) -> bool:
         """The grasper until the grasp check holds (True) or the timeout (False)."""
         g, cls = self.cfg["grasp"], self.target.cls
-        self.grasper.reset(self.joints(self.observe()) | {GRIPPER: self.command[GRIPPER]})
+        self.grasper.reset(self.joints(self.observe()) | {GRIPPER: self.command[GRIPPER]}, list(self.target.box))
         check = GraspCheck(self.poses["hover"], g["blocked_deg"], g["lift_joint"], g["lift_deg"], g["hold_s"],
                            g.get("still_deg_s", 25.0), g.get("held_load"), g.get("closed_deg"),
                            g.get("closed_hold_s", 0.5), g.get("twitch_s", 0.0))

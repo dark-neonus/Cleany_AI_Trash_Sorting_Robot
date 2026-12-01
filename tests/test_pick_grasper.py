@@ -40,3 +40,18 @@ def test_only_a_model_with_the_pick_state_is_accepted():
     assert check_pick_model({"observation.state": feature, "observation.images.front": None}) == ["front"]
     with pytest.raises(ValueError, match="not a pick model"):
         check_pick_model({"observation.state": SimpleNamespace(shape=(6,))})
+
+
+def test_a_v2_model_is_told_where_the_item_is_in_raw_pixels():
+    follower, leader = normaliser("follower"), normaliser("leader")
+    seen = {}
+    grasper = PickGrasper(lambda f: seen.update(f) or leader.positions(POSE), lambda: None,
+                          lambda: {"current": np.zeros(6), "load": np.zeros(6)}, follower, leader, 250.0, ["front"], 3,
+                          drop_center=(299.0, 329.5), wants_item_box=True)
+    image = np.zeros((4, 4, 3), np.uint8)
+    with pytest.raises(ValueError, match="needs the item's box"):
+        grasper.action({**POSE, "front": image})  # no box yet
+    grasper.reset(POSE, [200.0, 100.0, 280.0, 220.0])
+    grasper.action({**POSE, "front": image})
+    assert seen["observation.item_box"].tolist() == [200.0, 100.0, 280.0, 220.0]
+    assert seen["observation.drop_center"].tolist() == [299.0, 329.5]

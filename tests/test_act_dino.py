@@ -117,3 +117,39 @@ def test_save_load_round_trip_gives_the_same_actions(fake_hub, tmp_path):
     # the encoder's weights are in the checkpoint, not taken from the fresh one built at load
     a, b = policy.model.backbone.model, loaded.model.backbone.model
     assert all(torch.equal(x, y) for x, y in zip(a.state_dict().values(), b.state_dict().values()))
+
+
+def test_item_box_gives_the_model_the_items_position_relative_to_the_drop_mechanism(fake_hub):
+    """The dataset holds raw pixels; the pre-processor works out dx, dy, w, h, and the model uses them."""
+    config = make_config(item_box=True)
+    config.input_features = {**config.input_features,
+                             "observation.item_box": PolicyFeature(FeatureType.STATE, (4,)),
+                             "observation.drop_center": PolicyFeature(FeatureType.STATE, (2,))}
+    config.validate_features()
+    assert config.env_state_feature is not None and config.env_state_feature.shape == (4,)
+    pre, _ = lerobot_policy_act_dino.processor_act_dino.make_act_dino_pre_post_processors(config, None)
+    assert [type(s).__name__ for s in pre.steps].index("ItemStateStep") < [type(s).__name__ for s in pre.steps].index("NormalizerProcessorStep")
+    b = {**batch(), "observation.item_box": torch.tensor([[299.0, 329.5, 339.0, 369.5]] * 2),
+         "observation.drop_center": torch.tensor([[299.0, 329.5]] * 2)}
+    out = pre(b)
+    assert torch.allclose(out["observation.environment_state"][0], torch.tensor([20 / 320, 20 / 240, 40 / 320, 40 / 240]))
+    policy = get_policy_class("act_dino")(config)
+    loss, _ = policy.forward(out)
+    assert torch.isfinite(loss)
+
+
+def test_a_model_without_item_box_is_unchanged(fake_hub):
+    config = make_config()
+    config.validate_features()
+    assert config.env_state_feature is None and config.item_box is False
+
+
+def test_the_item_step_survives_saving_and_loading_the_processor(fake_hub, tmp_path):
+    from lerobot.processor import PolicyProcessorPipeline
+
+    config = make_config(item_box=True)
+    config.validate_features()
+    pre, _ = lerobot_policy_act_dino.processor_act_dino.make_act_dino_pre_post_processors(config, None)
+    pre.save_pretrained(tmp_path)
+    loaded = PolicyProcessorPipeline.from_pretrained(tmp_path, config_filename="policy_preprocessor.json")
+    assert "ItemStateStep" in [type(s).__name__ for s in loaded.steps]

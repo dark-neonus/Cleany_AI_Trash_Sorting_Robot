@@ -9,6 +9,13 @@ be pip-installed.
 Why and how: docs/pipeline-proposal.md (Grasp model) and docs/box-pipeline.md (Pick model).
 """
 
-from .configuration_act_dino import ACTDinoConfig
+import sys
+from pathlib import Path
+
+# the policy turns pixels into relative positions with scripts/common/item_box.py
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "common"))
+
+from . import processor_act_dino  # noqa: E402,F401  (registers the processor step)
+from .configuration_act_dino import ACTDinoConfig  # noqa: E402
 
 __all__ = ["ACTDinoConfig"]
