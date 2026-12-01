@@ -176,7 +176,7 @@ def main():
         original += [False] * len(copies)
         print(f"+ {len(copies)} augmented copies ({args.augment} per crop)")
 
-    embedder = Embedder(config["backbone"], config.get("fallback_backbone"), device)
+    embedder = Embedder.from_config(config, device)
     print(f"Backbone: {embedder.backbone}")
     gallery = Gallery(embedder(list(crops)), np.array(labels), np.array(groups), embedder.backbone)
     gallery.save(args.output)

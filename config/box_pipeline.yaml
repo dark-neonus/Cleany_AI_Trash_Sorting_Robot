@@ -28,11 +28,15 @@ detector:
 
 classifier:
   type: dino                # dino | yolo (YOLO's own class; 'other' below yolo_min_conf)
-  backbone: facebook/dinov3-vits16-pretrain-lvd1689m      # gated: accept the licence on the Hub
-  fallback_backbone: facebook/dinov2-with-registers-small  # used when the backbone cannot be loaded
+  # ViT-B with the mean of the patch tokens: on the 85 box crops of 2026-11-30 (each item held out
+  # in turn), 79% of metal/plastic crops sorted right vs 51% for ViT-S CLS, still none in the wrong
+  # bin, 94% of `other` crops kept out (scripts/tools/build_gallery.sh prints the table).
+  backbone: facebook/dinov3-vitb16-pretrain-lvd1689m      # gated: accept the licence on the Hub
+  fallback_backbone: facebook/dinov2-with-registers-base   # used when the backbone cannot be loaded
+  pooling: mean             # mean | cls (the class token)
   gallery: models/dino/gallery.npz  # scripts/tools/build_gallery.sh
-  k: 5
-  max_distance: 0.5         # farther than this from every known crop -> other (33 box crops, 2026-11-29; preliminary)
+  k: 3
+  max_distance: 0.4         # farther than this from every known crop -> other; same results from 0.38 to 0.5
   min_margin: 0.03          # UNCALIBRATED: metal and plastic closer than this to each other -> other
   crop_pad: 0.15
   yolo_min_conf: 0.6

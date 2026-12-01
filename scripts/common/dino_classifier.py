@@ -32,9 +32,14 @@ from box_logic import SORTABLE
 
 
 class Embedder:
-    """Frozen DINO ViT: RGB crops -> L2-normalised CLS embeddings."""
+    """Frozen DINO ViT: RGB crops -> L2-normalised embeddings.
 
-    def __init__(self, backbone: str, fallback: str | None = None, device: str = "cpu"):
+    pooling "cls": the class token; "mean": the mean of the patch tokens (no class or register
+    tokens). `backbone` names both (e.g. "facebook/dinov3-vitb16-pretrain-lvd1689m+mean"), so a
+    gallery built one way is refused by an embedder of the other.
+    """
+
+    def __init__(self, backbone: str, fallback: str | None = None, device: str = "cpu", pooling: str = "cls"):
         import torch
         from transformers import AutoImageProcessor, AutoModel
 
@@ -54,6 +59,16 @@ class Embedder:
             self.model = AutoModel.from_pretrained(fallback)
             self.backbone = fallback
         self.model = self.model.to(device).eval()
+        if pooling not in ("cls", "mean"):
+            raise ValueError(f"pooling must be cls or mean, not {pooling!r}")
+        self.pooling = pooling
+        if pooling == "mean":
+            self.backbone += "+mean"
+
+    @classmethod
+    def from_config(cls, config: dict, device: str) -> "Embedder":
+        """From the classifier: section of config/box_pipeline.yaml."""
+        return cls(config["backbone"], config.get("fallback_backbone"), device, config.get("pooling", "cls"))
 
     def __call__(self, crops_rgb: list[np.ndarray], batch_size: int = 32) -> np.ndarray:
         if not crops_rgb:
@@ -63,9 +78,14 @@ class Embedder:
             for i in range(0, len(crops_rgb), batch_size):
                 inputs = self.processor(images=list(crops_rgb[i:i + batch_size]), return_tensors="pt").to(self.device)
                 outputs = self.model(**inputs)
-                cls = outputs.pooler_output if getattr(outputs, "pooler_output", None) is not None \
-                    else outputs.last_hidden_state[:, 0]
-                out.append(cls.float().cpu().numpy())
+                if self.pooling == "mean":
+                    first_patch = 1 + getattr(self.model.config, "num_register_tokens", 0)
+                    pooled = outputs.last_hidden_state[:, first_patch:].mean(dim=1)
+                elif getattr(outputs, "pooler_output", None) is not None:
+                    pooled = outputs.pooler_output
+                else:
+                    pooled = outputs.last_hidden_state[:, 0]
+                out.append(pooled.float().cpu().numpy())
         return normalise(np.concatenate(out))
 
 
@@ -128,7 +148,7 @@ class Classifier:
 
     def __init__(self, config: dict, device: str, project_root: Path):
         self.gallery = Gallery.load(project_root / config["gallery"])
-        self.embedder = Embedder(config["backbone"], config.get("fallback_backbone"), device)
+        self.embedder = Embedder.from_config(config, device)
         if self.embedder.backbone != self.gallery.backbone:
             raise ValueError(f"The gallery was built with {self.gallery.backbone} but {self.embedder.backbone} "
                              f"is loaded: rebuild it with scripts/tools/build_gallery.sh")

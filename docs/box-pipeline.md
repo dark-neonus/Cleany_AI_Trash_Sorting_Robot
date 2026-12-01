@@ -127,10 +127,13 @@ items with distractor demos, the one-class YOLO, and the target item's DINO embe
 
    It prints, per `max_distance`, how many held-out crops land in the right bin, the wrong bin,
    or `other`. Set `classifier.max_distance` (and `min_margin`) from that table.
-4. **DINOv3.** The default backbone is gated on the Hub. Accept its licence at
-   [facebook/dinov3-vits16-pretrain-lvd1689m](https://huggingface.co/facebook/dinov3-vits16-pretrain-lvd1689m)
+4. **DINOv3.** The default backbone, ViT-B/16 with the mean of its patch tokens
+   (`classifier.pooling: mean`), is gated on the Hub. Accept its licence at
+   [facebook/dinov3-vitb16-pretrain-lvd1689m](https://huggingface.co/facebook/dinov3-vitb16-pretrain-lvd1689m)
    and run `hf auth login`. Until then DINOv2 with registers (same size) is used, with a warning.
-   Rebuild the gallery after switching: a gallery only works with the backbone it was built with.
+   Rebuild the gallery after switching backbone or pooling: a gallery only works with the
+   backbone and pooling it was built with (2026-12-01: ViT-B mean 79% right, ViT-S CLS 51%, both
+   with no crop in the wrong bin, on the 85 box crops).
 
 ## Running
 

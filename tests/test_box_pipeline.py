@@ -523,3 +523,28 @@ def test_fingers_stopped_by_an_item_are_a_grasp():
     fired = [check.update(t / 30, {"shoulder_lift.pos": -12.0, "gripper.pos": 18.0 - 0.2 * t}, {"gripper.pos": 0.0})
              for t in range(1, 20)]  # stopped on the item (a soft bottle creeps 6 deg/s)
     assert any(fired)
+
+
+def test_mean_pooling_skips_the_class_and_register_tokens():
+    torch = pytest.importorskip("torch")
+    from dino_classifier import Embedder
+
+    # 1 class token, 2 register tokens, 3 patch tokens
+    hidden = torch.tensor([[[9.0, 9.0], [7.0, 7.0], [7.0, 7.0], [1.0, 0.0], [1.0, 0.0], [1.0, 0.0]]])
+
+    class Inputs(dict):
+        def to(self, device):
+            return self
+
+    class Model:
+        config = SimpleNamespace(num_register_tokens=2, hidden_size=2)
+
+        def __call__(self, **inputs):
+            return SimpleNamespace(last_hidden_state=hidden, pooler_output=hidden[:, 0])
+
+    embedder = Embedder.__new__(Embedder)
+    embedder.torch, embedder.device, embedder.pooling, embedder.model = torch, "cpu", "mean", Model()
+    embedder.processor = lambda images, return_tensors: Inputs()
+    assert embedder([np.zeros((4, 4, 3), np.uint8)]).tolist() == [[1.0, 0.0]]
+    embedder.pooling = "cls"
+    assert embedder([np.zeros((4, 4, 3), np.uint8)])[0].tolist() == pytest.approx([2 ** -0.5, 2 ** -0.5])

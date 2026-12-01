@@ -121,7 +121,7 @@ def main():
 
     detector = YoloBoxes(args.yolo, config["detector"]["conf"], device)
     c = config["classifier"]
-    embedder = Embedder(c["backbone"], c.get("fallback_backbone"), device)
+    embedder = Embedder.from_config(c, device)
     gallery_path = PROJECT_ROOT / c["gallery"]
     gallery = Gallery.load(gallery_path) if gallery_path.exists() else None
     if gallery is not None and gallery.backbone != embedder.backbone:

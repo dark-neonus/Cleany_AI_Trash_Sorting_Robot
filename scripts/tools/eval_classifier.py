@@ -87,7 +87,7 @@ def main():
     counts = {c: labels.count(c) for c in sorted(set(labels))}
     print(f"{len(images)} photos: " + ", ".join(f"{c} {n}" for c, n in counts.items()))
 
-    embedder = Embedder(config["backbone"], config.get("fallback_backbone"), device)
+    embedder = Embedder.from_config(config, device)
     print(f"Backbone: {embedder.backbone}")
     embeddings = embedder(images)
     labels = np.array(labels)
