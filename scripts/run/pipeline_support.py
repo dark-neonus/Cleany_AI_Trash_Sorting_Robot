@@ -1,9 +1,9 @@
-"""What the box pipeline (box_pipeline.py) needs around its state machine: the event log, the Rerun display,
+"""What the box pipeline (box_pipeline.py) needs around its state machine: the event log,
 the pick model's inference, a frame source for --dry-run, and the stop-by-typing watcher.
 
 Importing this module patches lerobot as for every other run on the arm (lerobot_wide_fov: full-FOV camera
 capture, follower speed limits from the SERVO_* env vars, staggered torque-on) and installs the emergency
-stop (arm_estop, estop window).
+stop (arm_estop; the caller opens the stop button: preview_window.py or estop.start_estop_window()).
 """
 
 import json
@@ -19,12 +19,10 @@ import numpy as np
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT / "scripts" / "common"))
 import arm_estop  # noqa: E402
-import estop  # noqa: E402
 
 import lerobot_wide_fov  # noqa: E402,F401
 
 arm_estop.install()  # the red emergency stop button releases the follower's torque
-estop.start_estop_window()
 
 
 class EventLog:
@@ -39,56 +37,6 @@ class EventLog:
         self.file.flush()
         details = " ".join(f"{k}={v}" for k, v in data.items())
         print(f"[{record['time'][11:19]}] {event} {details}", flush=True)
-
-
-class Display:
-    """Wrist image, front image with boxes and the pipeline state in a Rerun viewer (--display).
-
-    Compressing the images takes about 12 ms a frame, so it runs in a thread: show() only hands over the
-    latest frame (older ones not yet shown are skipped) and never slows the control loop down."""
-
-    def __init__(self, enabled: bool, tray_region):
-        self.enabled = enabled
-        self.latest = None
-        self.ready = threading.Event()
-        if enabled:
-            import rerun as rr
-            import rerun.blueprint as rrb
-
-            self.rr = rr
-            rr.init("cleany_pipeline", spawn=True)
-            # A fixed layout: without one Rerun guesses, and keeps views of earlier runs around
-            rr.send_blueprint(rrb.Blueprint(rrb.Horizontal(
-                rrb.Spatial2DView(origin="wrist/image", name="wrist"),
-                rrb.Vertical(rrb.Spatial2DView(origin="front/image", name="front"),
-                             rrb.TextLogView(origin="state", name="state")))))
-            # under front/image, so Rerun draws the boxes on the picture, not in views of their own
-            rr.log("front/image/tray", rr.Boxes2D(array=[list(tray_region)], array_format=rr.Box2DFormat.XYXY,
-                                                  colors=[(128, 128, 128)], labels=["tray"]), static=True)
-            threading.Thread(target=self._loop, name="display", daemon=True).start()
-
-    def show(self, frame_rgb, detections, state: str, wrist_rgb=None):
-        if self.enabled:
-            self.latest = (frame_rgb, detections, state, wrist_rgb)
-            self.ready.set()
-
-    def _loop(self):
-        while True:
-            self.ready.wait()
-            self.ready.clear()
-            self._log(*self.latest)
-
-    def _log(self, frame_rgb, detections, state: str, wrist_rgb=None):
-        rr = self.rr
-        rr.log("front/image", rr.Image(frame_rgb).compress(jpeg_quality=80))
-        if wrist_rgb is not None:  # no wrist camera in --dry-run
-            rr.log("wrist/image", rr.Image(wrist_rgb).compress(jpeg_quality=80))
-        colors = {"metal": (60, 120, 255), "plastic": (60, 220, 60)}  # anything else: grey
-        rr.log("front/image/detections", rr.Boxes2D(
-            array=[d["box"] for d in detections], array_format=rr.Box2DFormat.XYXY,
-            labels=[f"{d['class']} {d['conf']:.2f}" for d in detections],
-            colors=[colors.get(d["class"], (160, 160, 160)) for d in detections]))
-        rr.log("state", rr.TextLog(state))
 
 
 class Policy:

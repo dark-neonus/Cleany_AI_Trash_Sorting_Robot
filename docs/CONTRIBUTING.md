@@ -41,7 +41,8 @@ test photo: 7/8 -> 8/8 right at conf 0.25, val mAP50-95 0.861 -> 0.870
   (`scripts/dataset/sync.sh push`), models to Hub model repos (see [models/](../models/README.md)).
 - One person records a given dataset at a time; pull before recording and push right after
   (see [docs/cloud-storage.md](cloud-storage.md#team-rules)).
-- A new model becomes the default by changing `config/default.yaml`, with its numbers in the commit message.
+- An uploaded detector or pick model is the default at once (`latest` in the configs): put its numbers in the
+  model card, and tell the team it is untested until it has run on the arm.
 
 ## Authorship
 

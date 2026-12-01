@@ -13,8 +13,8 @@ def test_config_has_every_model_the_scripts_ask_for():
 
 def test_yolo_models_are_files():
     models = yaml.safe_load(CONFIG.read_text())["models"]
-    for name in ("yolo", "yolo_base"):
-        assert models[name].endswith(".pt"), f"{name} should be '<owner>/<repo>/<file>.pt'"
+    assert models["yolo"] == "latest" or models["yolo"].endswith(".pt")
+    assert models["yolo_base"].endswith(".pt"), "yolo_base should be '<owner>/<repo>/<file>.pt'"
 
 
 def test_repo_ids_and_local_paths_are_returned_unchanged(tmp_path):

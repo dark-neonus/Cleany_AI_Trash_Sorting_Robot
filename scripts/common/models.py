@@ -9,8 +9,9 @@ Prints a Hub repo id as is (LeRobot downloads ACT models itself) and downloads a
 A local path (an existing file or folder) is printed unchanged, so config entries may also
 point at a checkpoint on disk.
 
-`latest` looks at the model names in HF_NAMESPACE (<setup>_<model>_<YYYYmmdd_HHMM>, current SETUP_NAME only),
-not at the configs: it prints how to use what it downloaded and changes no config.
+A config entry may also be `latest` (models.yolo here, grasp.model in config/box_pipeline.yaml): the newest
+model in HF_NAMESPACE by the timestamp in its name (<setup>_<model>_<YYYYmmdd_HHMM>, current SETUP_NAME only),
+or the newest one already downloaded when the Hub cannot be reached. The `latest` command downloads both.
 """
 
 import os
@@ -45,6 +46,10 @@ def model(name: str) -> str:
     models = yaml.safe_load(CONFIG.read_text())["models"]
     if name not in models:
         raise KeyError(f"No model '{name}' in {CONFIG} (have: {', '.join(models)})")
+    if models[name] == "latest":
+        from huggingface_hub import hf_hub_download
+
+        return hf_hub_download(latest(name), "best.pt")
     return resolve(models[name])
 
 
@@ -55,21 +60,32 @@ def newest(repo_ids: list[str], kind: str, setup: str = SETUP) -> str | None:
     return max(stamped)[1] if stamped else None
 
 
-def pull_latest() -> None:
-    from huggingface_hub import HfApi, hf_hub_download, snapshot_download
+def latest(kind: str) -> str:
+    """Repo id of the newest model of this kind: on the Hub, else among the downloaded ones.
+    Says which one on stderr (stdout is what the shell scripts capture)."""
+    from huggingface_hub import HfApi, scan_cache_dir
 
-    repo_ids = [repo.id for repo in HfApi().list_models(author=NAMESPACE)]
-    yolo, pick = newest(repo_ids, "yolo"), newest(repo_ids, "pick")
-    if yolo is None and pick is None:
-        sys.exit(f"Error: no {SETUP} models in {NAMESPACE} (logged in? `hf auth login`)")
-    if yolo:
-        path = hf_hub_download(yolo, "best.pt")
-        print(f"Detector:   {yolo}\n  use once: env YOLO_MODEL={path} <script>\n"
-              f"  for all:  models.yolo: {yolo}/best.pt in config/default.yaml")
-    if pick:
-        snapshot_download(pick)
-        print(f"Pick model: {pick}\n  use once: env GRASP_MODEL={pick} <script>\n"
-              f"  for all:  grasp.model: {pick} in config/box_pipeline.yaml")
+    try:
+        repo_id = newest([repo.id for repo in HfApi().list_models(author=NAMESPACE)], kind)
+    except Exception as error:  # offline, Hub down, bad token
+        print(f"Cannot list the Hub ({type(error).__name__})", file=sys.stderr)
+        repo_id = None
+    source = "on the Hub"
+    if repo_id is None:
+        cached = [repo.repo_id for repo in scan_cache_dir().repos
+                  if repo.repo_type == "model" and repo.repo_id.startswith(f"{NAMESPACE}/")]
+        repo_id, source = newest(cached, kind), "downloaded; the Hub was not checked or has none"
+    if repo_id is None:
+        sys.exit(f"Error: no {SETUP} {kind} model in {NAMESPACE} (logged in? `hf auth login`)")
+    print(f"Latest {kind} model ({source}): {repo_id}", file=sys.stderr)
+    return repo_id
+
+
+def pull_latest() -> None:
+    from huggingface_hub import hf_hub_download, snapshot_download
+
+    hf_hub_download(latest("yolo"), "best.pt")
+    snapshot_download(latest("pick"))
 
 
 if __name__ == "__main__":

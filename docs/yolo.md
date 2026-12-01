@@ -70,7 +70,7 @@ augmentation (hue ±0.1, saturation, brightness), so that the material and not t
 decides the class. Tried and found worse on the unseen photo: adding the Kaggle photos to the
 training set, and the bigger `yolo26s` model.
 To make a better model the default: upload its `best.pt` to a new Hub repo
-`cleany-ai/<setup>_yolo_<YYYYmmdd_HHMM>`, and point `yolo` in `config/default.yaml` at it.
+`cleany-ai/<setup>_yolo_<YYYYmmdd_HHMM>`: `yolo` in `config/default.yaml` is `latest`, so it is used from the next run.
 
 The setup v2 datasets these frames come from are archived in `data/archive/setupv2/` (they are also
 on the Hub); the extractor finds them there.

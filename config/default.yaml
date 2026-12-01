@@ -4,14 +4,16 @@
 # Weights are not in git: an entry is either a Hugging Face model repo id (LeRobot downloads
 # it) or "<repo id>/<file>" for a single file that scripts/common/models.py downloads into the
 # Hugging Face cache. `python scripts/common/models.py <name>` prints what a script will use.
+# `latest` (yolo here, grasp.model in box_pipeline.yaml): the newest upload of this setup, tested or not;
+# to hold one model, write its repo id instead.
 # Training hyperparameters live with their script: scripts/train/train_act.sh (ACT, act_dino),
 # scripts/yolo/train.sh (YOLO), scripts/config/augmentation.json.
 
 models:
   # Item detector of the box pipeline and the pick recorder (its boxes only; one class, `item`).
-  # Trained on the box's own frames (data/pick/items/yolo, 41 frames, 2026-11-29); retrain as frames are recorded.
+  # Trained on the box's own frames (data/pick/items/yolo); retrain as frames are recorded.
   # The old open-table detector with material classes: cleany-ai/setupv2_yolo_20261020_2008/best.pt
-  yolo: cleany-ai/setupv3_yolo_20261129_2318/best.pt
+  yolo: latest
   # Kaggle-only YOLO: the starting point scripts/yolo/train.sh fine-tunes
   yolo_base: cleany-ai/yolo_kaggle_garbage_20261016_2356/best.pt
 
