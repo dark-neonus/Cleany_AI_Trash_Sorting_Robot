@@ -3,9 +3,12 @@
     SETUP      doors open and close (the tray is empty), both arms home, empty-tray photo
     READY      wait for Metal / Plastic / Pick other / Save other; Discard drops the last
                record; the previous record is kept (episode saved) when the next one starts or the
-               session stops. The item must be chosen in the object library (objects/train) first;
-               a held-out test item or one of another class is refused. Add new object: the
-               object on the tray becomes a new library entry (photo, class, name)
+               session stops. The item must be chosen in the object library first, and its start position
+               in the drawing (config/start_positions.yaml): the item stands there. A test object
+               (held out) or one of another class is refused for an episode; a test object gets
+               Record image instead: both cameras' picture at home, at the chosen position, saved
+               for the evaluation (no arm movement, no episode). Add new object: the object on the
+               tray becomes a new library entry (photo, class, name, train or test)
     CLASSIFY   settle; the item's box is what differs from the empty tray (YOLO only cross-checks).
                Saves a labelled YOLO frame (class from the button) and a gallery crop
     DROP       Save other: no episode, the doors drop it into the mixed bin, then READY
@@ -72,6 +75,8 @@ class Record:
     files: list[Path] = field(default_factory=list)
     data: dict = field(default_factory=dict)
     picture: np.ndarray | None = None  # the item's crop: its library picture once a record is kept
+    starts: dict | None = None  # the episode's first frame, {"front": rgb, "wrist": rgb}: written when it ends
+    start_paths: list[Path] = field(default_factory=list)  # where it was written (Discard takes it away again)
 
 
 class PickStore:
@@ -83,6 +88,8 @@ class PickStore:
         self.yolo = project_root / outputs["yolo_frames"]
         self.crops = project_root / outputs["crops"]
         self.records = project_root / outputs["records"]
+        self.starts = project_root / outputs["starts"]  # <object>/<position>_front.jpg, _wrist.jpg: first frame of kept episodes
+        self.test_images = project_root / outputs["test_images"]  # same for test objects, taken at home
         self.save_image, self.load_image = save_image, load_image
         self.session = self._stamp()  # every record of this session carries it (contact sheets)
         for sub in ("images", "labels"):
@@ -127,15 +134,66 @@ class PickStore:
             rec.files.append(path)
         return rec
 
+    @staticmethod
+    def picture_path(root: Path, object_id: str, position: str, camera: str) -> Path:
+        return root / object_id / f"{position}_{camera}.jpg"
+
+    def has_start(self, object_id: str, position: str) -> bool:
+        """Has this training object a kept episode's first frame at this position?"""
+        return all(self.picture_path(self.starts, object_id, position, c).exists() for c in ("front", "wrist"))
+
+    def has_test_image(self, object_id: str, position: str) -> bool:
+        return all(self.picture_path(self.test_images, object_id, position, c).exists() for c in ("front", "wrist"))
+
+    def _save_pair(self, root: Path, object_id: str, position: str, frames: dict):
+        for camera in ("front", "wrist"):
+            path = self.picture_path(root, object_id, position, camera)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            self.save_image(path, frames[camera])
+
+    def save_test_image(self, object_id: str, position: str, frames: dict, note: dict | None = None) -> bool:
+        """A test object's pictures at this position (replacing earlier ones), a line in manifest.jsonl.
+        Returns True when it replaced pictures."""
+        again = self.has_test_image(object_id, position)
+        self._save_pair(self.test_images, object_id, position, frames)
+        line = {"time": self._stamp(), "session": self.session, "item_id": object_id, "position": position,
+                "at": "home", **(note or {})}
+        with (self.test_images / "manifest.jsonl").open("a") as f:
+            f.write(json.dumps(line) + "\n")
+        return again
+
     def commit(self, rec: Record, **extra):
         line = {"time": rec.stamp, "session": self.session, "material": rec.material, "item": rec.item,
                 **rec.data, **extra}
         with self.records.open("a") as f:
             f.write(json.dumps(line) + "\n")
+        for path in rec.start_paths:  # kept: the picture it replaced is not needed any more
+            path.with_suffix(".prev.jpg").unlink(missing_ok=True)
+
+    def write_starts(self, rec: Record) -> bool:
+        """The episode's first frame as its object's picture at its start position (the one it replaces is kept
+        until the record is committed, so a discard brings it back). False when it has no object or position."""
+        object_id, position = rec.data.get("item_id"), rec.data.get("position")
+        if rec.starts is None or not object_id or not position:
+            return False
+        for camera in ("front", "wrist"):
+            path = self.picture_path(self.starts, object_id, position, camera)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if path.exists():
+                path.replace(path.with_suffix(".prev.jpg"))
+            self.save_image(path, rec.starts[camera])
+            rec.start_paths.append(path)
+        return True
 
     def discard(self, rec: Record):
         for path in rec.files:
             path.unlink(missing_ok=True)
+        for path in rec.start_paths:
+            path.unlink(missing_ok=True)
+            previous = path.with_suffix(".prev.jpg")
+            if previous.exists():
+                previous.replace(path)
+        rec.start_paths = []
         frames = self.yolo / "frames.jsonl"  # drop its line from the YOLO frame index
         if frames.exists():
             kept = [ln for ln in frames.read_text().splitlines() if f"pick_{rec.stamp}." not in ln]
@@ -177,6 +235,9 @@ class Status:
     change_box: list | None = None
     yolo_boxes: list = field(default_factory=list)
     library_version: int = 0  # bumped when an object is added to the library: the panel redraws it
+    pictures_version: int = 0  # bumped when start frames or test images are written: the panel shows them again
+    episodes_kept: int = 0  # bumped when an episode ends and is kept (the slideshow goes on to the next position)
+    test_images_taken: int = 0  # bumped when a test object's picture is saved (the same)
 
 
 class Commands:
@@ -185,7 +246,8 @@ class Commands:
     def __init__(self):
         self.queue: queue.Queue[str] = queue.Queue()
         self.item = ""  # id of the library object chosen in the panel
-        self.new_object = ("metal can", "")  # Add new object: (type, one of item_registry.TYPES; name)
+        self.position = ""  # id of the start position chosen in the panel (config/start_positions.yaml)
+        self.new_object = ("metal can", "", "train")  # Add new object: (type, one of item_registry.TYPES; name; split)
 
     def put(self, command: str):
         self.queue.put(command)
@@ -229,6 +291,8 @@ class PickSession(BoxPipeline):
         self.tray_unconfirmed = False  # the empty-tray photo may have an item in it
         self.registry = registry or Registry()
         self.require_item = (recording.get("items") or {}).get("required", True)
+        self.require_position = (recording.get("positions") or {}).get("required", False)
+        self.drop_center = tuple(float(v) for v in config["trigger"]["drop_center"])  # stored with every episode
         targets = recording.get("targets") or {}
         self.status.targets = {k: v for k, v in targets.items() if isinstance(v, dict)}
         self.status.target_phase = targets.get("phase", "")
@@ -289,6 +353,10 @@ class PickSession(BoxPipeline):
     def set_pending(self, kind: str, rec: Record, extra: dict, label: str):
         self.pending, self.status.pending = (kind, rec, extra), label
         self.status.session += 1
+        if kind == "episode":
+            if self.store.write_starts(rec):
+                self.status.pictures_version += 1
+            self.status.episodes_kept += 1  # the slideshow goes on to the next position
         self.refresh_items()
 
     def refresh_items(self):
@@ -313,19 +381,43 @@ class PickSession(BoxPipeline):
         name = self.commands.item
         held = self.registry.held_out(name) if name else None
         if held is not None:
-            return (f"'{name}' is held out for testing ({held.id}: {held.label()}): it must not be recorded. "
-                    f"Put it back in the test bag")
+            return (f"{held.id} ({held.label()}) is a TEST object: no episodes, only Record image [I] at home. "
+                    f"Choose a training object to record an episode")
         item = self.registry.by_name(name) if name else None
         if item is None and self.require_item:
             return ("Choose the item in the library first (click its picture), or put it on the tray and "
                     "Add new object")
         if item is not None and item.cls != material:
             return f"{item.id} is a {item.cls} object in the library, not {material}: check the item or the button"
+        if self.require_position and not self.commands.position:
+            return "Choose the start position in the drawing first (or start the slideshow), and put the item there"
         return None
+
+    def take_test_image(self, obs: dict):
+        """Record image: both cameras' picture of the chosen test object at the chosen position, the arm at home."""
+        item = self.registry.by_name(self.commands.item) if self.commands.item else None
+        if item is None or item.split != "test":
+            self.warn("Record image is for test objects: choose one in the library (TEST). Training objects "
+                      "get their picture from their episodes")
+            return
+        position = self.commands.position
+        if not position:
+            self.warn("Choose the position in the drawing first, and put the object there")
+            return
+        if obs.get("front") is None or obs.get("wrist") is None:
+            self.warn("No picture from both cameras yet")
+            return
+        again = self.store.save_test_image(item.id, position, {"front": obs["front"], "wrist": obs["wrist"]})
+        self.status.warning = ""
+        self.status.pictures_version += 1
+        self.status.test_images_taken += 1
+        self.status.last = f"{'re-recorded' if again else 'recorded'} {item.id} at {position} (test image)"
+        self.log("test_image", item_id=item.id, position=position, again=again)
 
     def add_object(self):
         """The object on the tray becomes a new training object in the library, chosen at once."""
-        kind_name, name = self.commands.new_object
+        kind_name, name, *rest = self.commands.new_object
+        split = rest[0] if rest else "train"
         if kind_name not in TYPES:
             self.warn(f"Unknown object type {kind_name!r}")
             return
@@ -343,16 +435,17 @@ class PickSession(BoxPipeline):
                                             self.store.save_image, np.ascontiguousarray(np.rot90(last, 2)),
                                             {"photo": "recorder", "session": self.store.session,
                                              "box": [round(float(v), 1) for v in box]},
-                                            taken={r.get("item_id") for r in self.store.read()})
+                                            taken={r.get("item_id") for r in self.store.read()}, split=split)
         except (RegistryError, OSError) as error:
             self.warn(f"Add new object failed: {error}")
             return
         self.commands.item = item.id
         self.status.library_version += 1
         self.status.warning = ""
-        self.status.last = f"added {item.id} ({kind_name}) to the library: it is the chosen item now"
+        self.status.last = (f"added {item.id} ({kind_name}, {split.upper()}) to the library: it is the chosen item now"
+                            + (": test objects get pictures only" if split == "test" else ""))
         self.refresh_items()
-        self.log("object_added", id=item.id, cls=cls, kind=kind, name=item.name, box=box)
+        self.log("object_added", id=item.id, cls=cls, kind=kind, name=item.name, box=box, split=split)
 
     def leader_torque(self, on: bool):
         """Torque on or off for the leader; servo error flags it reports (overload) are shown, not fatal."""
@@ -385,6 +478,7 @@ class PickSession(BoxPipeline):
             self.recorder.cancel()
         self.store.discard(rec)
         self.pending, self.status.pending = None, ""
+        self.status.pictures_version += 1
         self.status.session -= 1
         self.refresh_items()
         self.status.last = f"discarded the last {kind if kind == 'episode' else 'other item'}"
@@ -422,16 +516,18 @@ class PickSession(BoxPipeline):
         self.log("ready", reference="taken", unconfirmed=box)
 
     def ready(self):
-        self.set_phase("READY", "Put an item on the tray, choose it in the library, then Metal, Plastic, "
-                                "Pick other or Save other", target_box=None, yolo_boxes=[],
+        self.set_phase("READY", "Put an item at its start position, choose it in the library and the position in the "
+                                "drawing, then Metal, Plastic, Pick other or Save other (test object: Record image)", target_box=None, yolo_boxes=[],
                        **({} if self.tray_unconfirmed else {"change_box": None}))
         if self.mirror:  # the leader rests at home: no torque while waiting
             self.mirror = False
             self.leader_torque(False)
-        for _ in self.front_frames():
+        for obs in self.front_frames():
             command = self.commands.get()
             if command == "discard":
                 self.discard_pending()
+            elif command == "test_image":
+                self.take_test_image(obs)
             elif command == "empty":
                 self.empty_photo(check=False)
                 self.status.last = "empty-tray photo taken"
@@ -490,15 +586,21 @@ class PickSession(BoxPipeline):
             notes.append(f"DINO says {decision.cls} ({decision.reason}), you said {self.material}")
 
         crop = crop_box(last, change, c.get("crop_pad", 0.15))
+        # The model is told where the item is by the box the pipeline will have: YOLO's, else the tray change's
+        box, box_from = (max(yolo, key=lambda b: iou(b, change)), "yolo") if yolo else (change, "change")
         meta = {"label_from": "tray_change", "change_box": change, "yolo_boxes": yolo, "target_box": change,
+                "item_box": [round(float(v), 1) for v in box], "item_box_from": box_from,
                 "dino": None if decision is None else {"cls": decision.cls, "reason": decision.reason,
                                                       "distances": decision.distances}}
         chosen = self.registry.by_name(self.commands.item) if self.commands.item else None
         if chosen is not None:
             meta["item_id"] = chosen.id
+        if self.commands.position:
+            meta["position"] = self.commands.position
         self.record = self.store.classification(self.material, self.commands.item or "item", last, change, crop, meta)
         self.record.picture = crop
-        self.item = {"embedding": embedding, "box": np.array(change, dtype=np.float32) / [640, 480, 640, 480]}
+        self.item = {"embedding": embedding, "box": np.array(box, dtype=np.float32),
+                     "drop_center": np.array(self.drop_center, dtype=np.float32)}
         self.status.target_box = change
         if notes:
             self.warn(" · ".join(notes))
@@ -597,6 +699,8 @@ class PickSession(BoxPipeline):
             self.show(obs)
             self.recorder.add(obs, action, self.arm.extras())
             frames += 1
+            if frames == 1 and obs.get("front") is not None and obs.get("wrist") is not None:
+                self.record.starts = {"front": obs["front"], "wrist": obs["wrist"]}  # the item at its start position
             elapsed = self.clock.now() - started
             self.status.elapsed = elapsed
             if elapsed > 0.5:

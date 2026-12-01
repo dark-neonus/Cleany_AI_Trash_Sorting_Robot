@@ -71,6 +71,7 @@ class World:
         self.phase, self.phase_since = None, 0.0
         self.episodes = {"begun": 0, "frames": 0, "saved": 0, "cancelled": 0}
         self.commands = Commands()
+        self.commands.position = "s01"  # the start position chosen in the drawing
         self.events = []
         self.registry = library()
 
@@ -130,8 +131,9 @@ class World:
 
     # dataset
     def begin(self, task, item):
-        assert item["embedding"].shape == (4,) and len(item["box"]) == 4
+        assert item["embedding"].shape == (4,) and len(item["box"]) == 4 and len(item["drop_center"]) == 2
         self.episodes["begun"] += 1
+        self.begun_with = item
 
     def add(self, obs, action, extras):
         self.episodes["frames"] += 1
@@ -167,7 +169,7 @@ class World:
         self.status = Status()
         session = PickSession(self, self, self.detector, self.embed, self.decide, self, self, store, POSES, CONFIG,
                               recording, Hooks(self.log), self.commands, self.status, clock=self.clock,
-                              should_stop=lambda: self.stop or self.clock.t > 600, paused=self.paused,
+                              should_stop=lambda: self.stop or self.clock.t > 60, paused=self.paused,
                               registry=self.registry)
         session.run()
         return store
@@ -305,7 +307,7 @@ def test_held_out_items_and_a_wrong_class_are_refused(tmp_path):
                           should_stop=lambda: world.clock.t > 5, registry=reg)
     session.run()
     assert world.episodes["begun"] == 0 and world.kept(store) == []
-    assert "held out" in " ".join(str(d) for e, d in world.events if e == "warning")
+    assert "TEST object" in " ".join(str(d) for e, d in world.events if e == "warning")
     world.commands.item = "m01"
     assert "a metal object" in session.refuse("plastic") and session.refuse("metal") is None
     assert session.refuse("other")  # a can is not saved as class other
@@ -511,3 +513,76 @@ def test_the_recorder_and_the_pipeline_start_the_gripper_the_same_way():
     13 deg shoulder lift error offline), and the leader holds that gripper for it."""
     assert RECORDING["start"]["drive_leader_gripper"] is True
     assert RECORDING["start"]["hover_gripper"] == CONFIG["grasp"]["policy_start_gripper"]
+
+
+def test_the_episode_keeps_the_raw_box_and_the_first_frame_is_the_object_at_its_position(tmp_path):
+    world = World([("READY", "metal", (300, 200)), ("READY", "stop", None)], dino="metal")
+    store = world.run(tmp_path)
+    [record] = world.kept(store)
+    box = world.begun_with["box"]
+    assert record["position"] == "s01" and record["item_box_from"] == "yolo" and list(box) == [300, 200, 360, 260]
+    assert list(world.begun_with["drop_center"]) == CONFIG["trigger"]["drop_center"]
+    assert store.has_start("m01", "s01") and not store.has_start("m01", "s02")
+    assert world.status.episodes_kept == 1 and world.status.pictures_version >= 1
+
+
+def test_discarding_an_episode_brings_back_the_picture_it_replaced(tmp_path):
+    world = World([("READY", "metal", (300, 200)), ("READY", "discard", None), ("READY", "stop", None)], dino="metal")
+    store = PickStore(tmp_path, RECORDING["outputs"], lambda path, rgb: Path(path).write_bytes(b"jpg"))
+    store._save_pair(store.starts, "m01", "s01", {"front": b"", "wrist": b""})
+    old = store.picture_path(store.starts, "m01", "s01", "front")
+    old.write_bytes(b"first episode")
+    world.status = Status()
+    PickSession(world, world, world.detector, world.embed, world.decide, world, world, store, POSES, CONFIG, RECORDING,
+                Hooks(world.log), world.commands, world.status, clock=world.clock,
+                should_stop=lambda: world.stop or world.clock.t > 60, registry=world.registry).run()
+    assert world.episodes["cancelled"] == 1 and old.read_bytes() == b"first episode"
+    assert not list(old.parent.glob("*.prev.jpg"))
+
+
+def test_an_episode_needs_a_start_position(tmp_path):
+    world = World([("READY", "metal", (300, 200)), ("READY", "stop", None)], dino="metal")
+    world.commands.position = ""
+    store = world.run(tmp_path)
+    assert world.episodes["begun"] == 0 and world.kept(store) == []
+    assert "start position" in " ".join(str(d) for e, d in world.events if e == "warning")
+
+
+def test_a_test_object_gets_pictures_at_home_and_no_episode(tmp_path):
+    from item_registry import Item, Registry
+
+    world = World([])
+    world.registry = Registry({"m-t": Item("m-t", "metal", "t", "test")})
+    world.commands.item, world.commands.position = "m-t", "l03"
+    world.commands.put("test_image")
+    world.commands.put("metal")  # an episode: refused
+    store = world.run(tmp_path)
+    assert world.episodes["begun"] == 0 and world.kept(store) == [] and world.drops == 1  # nothing but the setup drop
+    assert store.has_test_image("m-t", "l03") and not store.has_start("m-t", "l03")
+    [line] = [json.loads(ln) for ln in (store.test_images / "manifest.jsonl").read_text().splitlines()]
+    assert line["item_id"] == "m-t" and line["position"] == "l03" and line["at"] == "home"
+    assert world.follower == POSES["home"]
+    assert "TEST object" in " ".join(str(d) for e, d in world.events if e == "warning")  # the episode button
+
+
+def test_images_are_only_for_test_objects_and_need_a_position(tmp_path):
+    world = World([("READY", "test_image", None), ("READY", "stop", None)])
+    world.commands.item = "m01"  # a training object
+    store = world.run(tmp_path)
+    assert not store.test_images.exists() or not list(store.test_images.rglob("*.jpg"))
+    assert "test objects" in " ".join(str(d) for e, d in world.events if e == "warning")
+
+
+def test_a_new_object_can_be_marked_as_test_and_then_gets_pictures_only(tmp_path):
+    from item_registry import Registry
+
+    world = World([("READY", "add_object", (300, 200)), ("READY", "test_image", None)], dino="metal")
+    world.registry = Registry(root=tmp_path / "objects")
+    world.commands.new_object = ("metal can", "Peach", "test")
+    world.commands.position = "s02"
+    store = world.run(tmp_path)
+    folder = tmp_path / "objects" / "test" / "m-peach"
+    assert (folder / "item.yaml").exists() and not (tmp_path / "objects" / "train").exists()
+    assert Registry.load(tmp_path / "objects").items["m-peach"].split == "test"
+    assert world.commands.item == "m-peach" and store.has_test_image("m-peach", "s02")
+    assert world.episodes["begun"] == 0

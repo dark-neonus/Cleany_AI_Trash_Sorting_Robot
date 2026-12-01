@@ -4,7 +4,8 @@
   objects/                 the object library, one folder per physical object (or set of identical copies):
     train/<id>/              item.yaml (class, kind, name, target, recorded, ...) and thumb.jpg;
                              the recorder's panel shows these and every record names one of them
-    test/<id>/               held out: never recorded, never shown in the panel
+    test/<id>/               held out: no episodes, no training data; the panel shows them (TEST) and
+                             saves pictures of them at home, at the start positions
   config/item_labels.yaml  record time -> item id, for old records whose typed name was only a hint
 
 Registry.load() also still reads a single items.yaml (the format before the library).
@@ -152,17 +153,20 @@ class Registry:
         return candidate
 
     def add_object(self, cls: str, kind: str, name: str, thumb, save_image, photo=None, source=None,
-                   taken: set[str] = frozenset()) -> Item:
-        """A new training object in the library: objects/train/<id>/ with item.yaml and thumb.jpg
-        (save_image(path, rgb) writes the images). Returns it; it is in self.items at once.
+                   taken: set[str] = frozenset(), split: str = "train") -> Item:
+        """A new object in the library: objects/<split>/<id>/ with item.yaml and thumb.jpg
+        (save_image(path, rgb) writes the images). split: train (default, recorded) or test (held out: only
+        pictures at home, no episodes). Returns it; it is in self.items at once.
         taken: ids that may not be given out again (those in the records: of deleted objects too)."""
         if self.root is None:
             raise RegistryError("no object library folder (items.registry in config/pick_recording.yaml)")
         if cls not in CLASSES:
             raise RegistryError(f"class {cls!r} is not one of {CLASSES}")
+        if split not in SPLITS:
+            raise RegistryError(f"split {split!r} is not train or test")
         item_id = self.new_id(cls, kind, name, taken)
         item = Item(id=item_id, cls=cls, design=item_id.split("-", 1)[-1], kind=kind, name=name.strip() or item_id,
-                    source=dict(source or {}), path=self.root / "train" / item_id)
+                    split=split, source=dict(source or {}), path=self.root / split / item_id)
         item.path.mkdir(parents=True, exist_ok=True)
         save_image(item.path / THUMB_FILE, thumb)
         if photo is not None:

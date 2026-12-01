@@ -9,10 +9,12 @@ settings in config/pick_recording.yaml (and the shared config/box_pipeline.yaml)
 config/poses.yaml. What is recorded and why: docs/pick-dataset.md.
 
 Writes:
-  data/pick/episodes/              LeRobot dataset (appended to when it exists)      -> HF cleany_pick
-  data/pick/items/yolo/            labelled front frames for YOLO                    -> HF cleany_pick_items
-  data/pick/items/crops/<class>/   DINO gallery crops (scripts/tools/build_gallery.sh --crops)
-  data/pick/items/records.jsonl    one line per kept episode or `other` item (with the session)
+  data/pick_v2/episodes/           LeRobot dataset (appended to when it exists)      -> HF cleany_pick_v2
+  data/pick_v2/items/yolo/         labelled front frames for YOLO                    -> HF cleany_pick_v2_items
+  data/pick_v2/items/crops/<class>/   DINO gallery crops (scripts/tools/build_gallery.sh --crops)
+  data/pick_v2/items/records.jsonl one line per kept episode or `other` item (with the session)
+  data/pick_v2/items/starts/<object>/<position>_front.jpg, _wrist.jpg   first frame of each kept episode
+  data/pick_v2/test_images/<test object>/<position>_...   pictures of held-out objects at home (never trained on)
   logs/pick/pick_<time>.jsonl      every event of the session
 """
 
@@ -204,11 +206,13 @@ def run(args, recording, config, poses, log, robot, teleop, detector, embedder, 
     worker = threading.Thread(target=run_session, name="pick_session")
     worker.start()
     from pick_panel import run_panel
+    from start_positions import load_layouts
 
     try:
         run_panel(status, commands, stop.set, f"Cleany pick recorder · {recording['dataset']['repo_id']}",
                   config["trigger"]["tray_region"], recording["episode"]["warn_after_s"], worker.is_alive,
-                  registry, feeds, recording["dataset"]["fps"])
+                  registry, feeds, recording["dataset"]["fps"],
+                  positions=(load_layouts(load_yaml(PROJECT_ROOT / recording["positions"]["layouts"])), store))
     except KeyboardInterrupt:
         pass
     finally:

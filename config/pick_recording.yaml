@@ -4,8 +4,11 @@
 box_pipeline: config/box_pipeline.yaml
 
 dataset:
-  repo_id: cleany-ai/cleany_pick
-  root: data/pick/episodes     # HF: <namespace>/cleany_pick (scripts/dataset/sync.sh push pick)
+  # Dataset v2 (2026-12-02): hardcoded start positions, the item's raw box and the drop mechanism's centre per frame.
+  # Its features differ from v1 (cleany_pick, data/pick), so it is a dataset of its own, and so are its models
+  # (setupv3_act_dino_pick_v2_..., setupv3_yolo_v2_...).
+  repo_id: cleany-ai/cleany_pick_v2
+  root: data/pick_v2/episodes  # HF: <namespace>/cleany_pick_v2 (scripts/dataset/sync.sh push pick_v2)
   fps: 30
   # The material is stored as the episode's task (ACT ignores the text)
   tasks:
@@ -54,16 +57,26 @@ targets:
   pilot: {metal: 23, plastic: 22, other: 15}
   main: {metal: 90, plastic: 90, other: 60}
 
+# Where the item starts (scripts/common/start_positions.py): the drawing of config/start_positions.yaml is in the panel.
+# With required, an episode is refused until a position is chosen: the item is put there, its box and the first
+# frame are recorded, and that first frame is the object's picture at that position (outputs.starts).
+positions:
+  layouts: config/start_positions.yaml
+  required: true
+
 # The object library (objects/README.md): objects/train is shown in the panel with N/target records, and
 # choosing one is required before each record (required: false allows records without one);
-# objects/test is held out and refused. labels: record time -> id for records made before the library
+# objects/test is held out: its objects are shown too (TEST) but get no episodes, only pictures at home
+# (Record image, outputs.test_images). labels: record time -> id for records made before the library
 items:
   registry: objects
   labels: config/item_labels.yaml
   required: true
 
-# data/pick/items goes to the Hub as <namespace>/cleany_pick_items (the registry and labels from config/ with it)
+# data/pick_v2/items goes to the Hub as <namespace>/cleany_pick_v2_items (the registry and labels from config/ with it)
 outputs:
-  yolo_frames: data/pick/items/yolo  # images/, labels/ (YOLO format, classes.txt), frames.jsonl
-  crops: data/pick/items/crops       # <material>/<item>_<time>.jpg, for scripts/tools/build_gallery.sh 
-  records: data/pick/items/records.jsonl  # one line per kept episode or `other` item
+  yolo_frames: data/pick_v2/items/yolo  # images/, labels/ (YOLO format, classes.txt), frames.jsonl
+  crops: data/pick_v2/items/crops       # <material>/<item>_<time>.jpg, for scripts/tools/build_gallery.sh
+  records: data/pick_v2/items/records.jsonl  # one line per kept episode or `other` item
+  starts: data/pick_v2/items/starts     # <object>/<position>_front.jpg, _wrist.jpg: the first frame of its kept episode
+  test_images: data/pick_v2/test_images # <test object>/<position>_front.jpg, _wrist.jpg + manifest.jsonl: never trained on

@@ -1,11 +1,11 @@
 """The object library column of the pick recorder's panel (scripts/run/pick_panel.py).
 
-Every training object of objects/train as a tile: its picture, name, id and how many records it has
-against its target (1/3, then 3 ✓, 5 ✓: recording past the target is fine). Clicking a tile chooses it: the next Metal / Plastic / Pick other / Save other
-record is of that object (mandatory: without a choice the session refuses). Below the tiles,
-Add new object: the object now on the tray becomes a new library entry of the chosen type, with its
-picture taken by the front camera, and is chosen at once. Held-out objects (objects/test) are never
-shown here.
+Every object of the library as a tile: its picture, name, id and, for a training object, how many records it
+has against its target (1/3, then 3 ✓, 5 ✓: recording past the target is fine). Held-out objects (objects/test)
+are shown too, marked TEST in red: they get no episodes, only Record image at home. Clicking a tile chooses it:
+the next Metal / Plastic / Pick other / Save other record is of that object (mandatory: without a choice the
+session refuses). Below the tiles, Add new object: the object now on the tray becomes a new library entry of
+the chosen type, train (default) or test, with its picture taken by the front camera, and is chosen at once.
 """
 
 from __future__ import annotations
@@ -16,10 +16,10 @@ from tkinter import ttk
 from item_registry import TYPES, Item, Registry
 
 FILTERS = {"All": None, "Metal": ("metal", None), "Plastic": ("plastic", "bottle"), "Caps": ("plastic", "cap"),
-           "Other": ("other", None)}
+           "Other": ("other", None), "Test": ("test", None)}
 CLASS_ORDER = {"metal": 0, "plastic": 1, "other": 2}
 TILE, COLUMNS, THUMB = 150, 2, (132, 110)
-DONE, PARTLY, NONE = "#2e7d32", "#ef6c00", "#757575"
+DONE, PARTLY, NONE, TEST = "#2e7d32", "#ef6c00", "#757575", "#c62828"
 
 
 def matches(item: Item, name: str) -> bool:
@@ -27,6 +27,8 @@ def matches(item: Item, name: str) -> bool:
     if wanted is None:
         return True
     cls, kind = wanted
+    if cls == "test":
+        return item.split == "test"
     if item.cls != cls:
         return False
     if cls == "plastic":  # Plastic: everything but the caps
@@ -35,13 +37,15 @@ def matches(item: Item, name: str) -> bool:
 
 
 def library_items(registry: Registry, filter_name: str = "All") -> list[Item]:
-    """The training objects shown, in a stable order (class, then id): tiles do not jump around."""
-    items = [it for it in registry.train_items() if matches(it, filter_name)]
-    return sorted(items, key=lambda it: (CLASS_ORDER.get(it.cls, 9), it.kind == "cap", it.id))
+    """The objects shown (training first, then the test ones), in a stable order (class, then id): tiles do not jump around."""
+    items = [it for it in registry.items.values() if matches(it, filter_name)]
+    return sorted(items, key=lambda it: (it.split == "test", CLASS_ORDER.get(it.cls, 9), it.kind == "cap", it.id))
 
 
 def count_text(item: Item, counts: dict) -> tuple[str, str]:
-    """'1/3' until the object's target, then '3 ✓', '5 ✓': more records than the target are welcome."""
+    """'1/3' until the object's target, then '3 ✓', '5 ✓': more records than the target are welcome. TEST objects: 'TEST'."""
+    if item.split == "test":
+        return "TEST", TEST
     n = int(counts.get(item.id, 0))
     if n >= item.target:
         return f"{n} ✓", DONE
@@ -109,8 +113,14 @@ class LibraryView:
         self.name_entry.bind("<Escape>", lambda _: parent.winfo_toplevel().focus_set())
         tk.Label(add, text="type", font=("Sans", 8), fg="#666666").grid(row=1, column=0, sticky="w", padx=4)
         tk.Label(add, text="name (optional)", font=("Sans", 8), fg="#666666").grid(row=1, column=1, sticky="w", padx=4)
+        self.split = tk.StringVar(value=commands.new_object[2] if len(commands.new_object) > 2 else "train")
+        radios = tk.Frame(add)
+        radios.grid(row=2, column=0, columnspan=2, sticky="w", padx=4)
+        tk.Radiobutton(radios, text="train (recorded)", value="train", variable=self.split, font=("Sans", 9)).pack(side="left")
+        tk.Radiobutton(radios, text="TEST (held out: pictures only)", value="test", variable=self.split, font=("Sans", 9),
+                       fg=TEST).pack(side="left", padx=6)
         self.add_button = tk.Button(add, text="Add new object  [N]", font=("Sans", 10, "bold"), command=self.add)
-        self.add_button.grid(row=2, column=0, columnspan=2, sticky="we", padx=4, pady=(2, 4))
+        self.add_button.grid(row=3, column=0, columnspan=2, sticky="we", padx=4, pady=(2, 4))
         for widget in (self.canvas, self.tiles):
             self.scrolling(widget)
 
@@ -122,7 +132,7 @@ class LibraryView:
     def add(self):
         if not self.is_ready():
             return
-        self.commands.new_object = (self.kind.get(), self.name.get().strip())
+        self.commands.new_object = (self.kind.get(), self.name.get().strip(), self.split.get())
         self.name.set("")
         self.on_add()
 
@@ -157,7 +167,9 @@ class LibraryView:
         self.signature = signature
         self.summary.config(text=summary(reg, counts))
         chosen = reg.items.get(self.commands.item)
-        if chosen is not None and chosen.split == "train":
+        if chosen is not None and chosen.split == "test":
+            self.chosen.config(text=f"Chosen: {chosen.label()}  ({chosen.id}): TEST object, pictures only", fg=TEST)
+        elif chosen is not None:
             text, _ = count_text(chosen, counts)
             self.chosen.config(text=f"Chosen: {chosen.label()}  ({chosen.id}, {text})", fg="#1565c0")
         else:

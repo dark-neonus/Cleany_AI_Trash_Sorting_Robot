@@ -9,6 +9,7 @@ both cameras live, and the buttons, each with a key.
     Space          start the episode (ARMED), end it (RECORDING)
     Backspace      discard the last record (READY), or the episode being recorded
     Esc            cancel: back home without recording (ARMED)
+    I              Record image: a TEST object's picture at the chosen position, the arm at home (no episode)
     1 / 2 / 3      view: both cameras / front only / wrist only (bigger)
     B              boxes on the front view on / off
     S              screenshot of both cameras (recordings/screenshots/)
@@ -19,8 +20,10 @@ the camera's real fps (green from 24, amber below, red NO SIGNAL after a second 
 the front view the boxes of the session, and while recording both get a red frame and the episode
 time; under them is the rate the dataset is actually recorded at.
 
-On the right is the object library (pick_library.py): every training object of objects/train with
-its picture and N/3 records. Choosing one (a click) is required before a record: the record, its
+In the middle is the start-position drawing (pick_positions.py): click where the item stands (circle) or lies
+(line), or run the slideshow through the positions; below it the object's picture at that position, if recorded.
+On the right is the object library (pick_library.py): every object with its picture and N/3 records, test
+objects marked TEST. Choosing one (a click) is required before a record: the record, its
 YOLO frame and crop carry its id. Keys work while the panel has focus and the new object's name
 field does not (Enter leaves the field). The panel only reads the session's Status and puts
 commands in its queue; the session runs in its own thread.
@@ -35,6 +38,7 @@ from camera_feed import StatusFeed
 from estop import add_estop_button
 from item_registry import Registry, progress
 from pick_library import LibraryView
+from pick_positions import PositionsView
 from pick_session import Commands, Status
 from pick_view import GREEN, GREY, RED, badge_text, render
 from screenshot import save_screenshots
@@ -42,7 +46,7 @@ from screenshot import save_screenshots
 PHASE_COLORS = {"READY": "#1565c0", "ARMED": "#6a1b9a", "RECORDING": "#2e7d32", "E-STOP": "#b71c1c",
                 "STOPPED": "#546e7a"}
 # (front, wrist) view sizes: both side by side, or one of them bigger
-VIEWS = {"both": ((512, 384), (512, 288)), "front": ((800, 600), None), "wrist": (None, (800, 450))}
+VIEWS = {"both": ((448, 336), (448, 252)), "front": ((720, 540), None), "wrist": (None, (720, 405))}
 VIEW_KEYS = {"1": "both", "2": "front", "3": "wrist"}
 FEED_MS = 15  # how often the views look for a new camera frame (30 fps cameras: every frame is drawn)
 
@@ -52,6 +56,7 @@ BUTTONS = [
     ("plastic", "Plastic", "P", ("READY",)),
     ("pick_other", "Pick other", "G", ("READY",)),
     ("other", "Save other", "O", ("READY",)),
+    ("test_image", "Record image", "I", ("READY",)),
     ("start", "Start", "Space", ("ARMED",)),
     ("end", "End", "Space", ("RECORDING",)),
     ("cancel", "Cancel", "Esc", ("ARMED",)),
@@ -70,10 +75,12 @@ def rate_text(status: Status, target_fps: float) -> tuple[str, str]:
 
 
 def run_panel(status: Status, commands: Commands, stop, title: str, tray_region, warn_after_s: float,
-              is_running, registry: Registry | None = None, feeds: dict | None = None, target_fps: float = 30) -> None:
+              is_running, registry: Registry | None = None, feeds: dict | None = None, target_fps: float = 30,
+              positions: tuple | None = None) -> None:
     """Tk main loop in the calling thread. stop(): ask the session to stop; is_running(): False once
     it has finished, then the window closes. feeds: {"front": Feed, "wrist": Feed} (camera_feed.py);
-    without them the views show the frames the session publishes."""
+    without them the views show the frames the session publishes. positions: (layouts, PickStore) for the
+    start-position column (without it the panel has none)."""
     from PIL import ImageTk
 
     feeds = {"front": StatusFeed("front", status, "frame"), "wrist": StatusFeed("wrist", status, "wrist"),
@@ -90,12 +97,12 @@ def run_panel(status: Status, commands: Commands, stop, title: str, tray_region,
 
     phase_label = tk.Label(left, font=("Sans", 18, "bold"))
     phase_label.pack(padx=16, pady=(8, 0), anchor="w")
-    message_label = tk.Label(left, font=("Sans", 11), justify="left", wraplength=1000)
+    message_label = tk.Label(left, font=("Sans", 11), justify="left", wraplength=940)
     message_label.pack(padx=16, anchor="w")
-    warning_label = tk.Label(left, font=("Sans", 11, "bold"), fg="#b71c1c", justify="left", wraplength=1000)
+    warning_label = tk.Label(left, font=("Sans", 11, "bold"), fg="#b71c1c", justify="left", wraplength=940)
     warning_label.pack(padx=16, anchor="w")
 
-    bar = tk.Canvas(left, width=1000, height=18, highlightthickness=0, bg="#dddddd")
+    bar = tk.Canvas(left, width=940, height=18, highlightthickness=0, bg="#dddddd")
     bar.pack(padx=16, pady=(6, 0))
 
     cameras = tk.Frame(left, bg="#101010")
@@ -119,12 +126,14 @@ def run_panel(status: Status, commands: Commands, stop, title: str, tray_region,
 
     counts_label = tk.Label(left, font=("Sans", 11))
     counts_label.pack(padx=16, pady=(6, 0), anchor="w")
-    suggest_label = tk.Label(left, font=("Sans", 10), fg="#1565c0", justify="left", wraplength=1000)
+    suggest_label = tk.Label(left, font=("Sans", 10), fg="#1565c0", justify="left", wraplength=940)
     suggest_label.pack(padx=16, anchor="w")
     last_label = tk.Label(left, font=("Sans", 10), fg="#444444")
     last_label.pack(padx=16, anchor="w")
 
     registry = registry or Registry()
+    if positions is not None:
+        PositionsView(body, positions[0], registry, commands, status, positions[1])
     library = LibraryView(body, registry, commands, status, on_add=lambda: commands.put("add_object"),
                           is_ready=lambda: status.phase == "READY")
 
@@ -157,8 +166,8 @@ def run_panel(status: Status, commands: Commands, stop, title: str, tray_region,
             screenshot()
             return
         phase = status.phase
-        name = {"m": "metal", "p": "plastic", "g": "pick_other", "o": "other", "e": "empty", "BackSpace": "discard",
-                "Escape": "cancel"}.get(event.keysym, event.keysym.lower())
+        name = {"m": "metal", "p": "plastic", "g": "pick_other", "o": "other", "i": "test_image", "e": "empty",
+                "BackSpace": "discard", "Escape": "cancel"}.get(event.keysym, event.keysym.lower())
         if event.keysym == "space":
             name = "start" if phase == "ARMED" else "end"
         enabled = next((b[3] for b in BUTTONS if b[0] == name), ())
@@ -228,8 +237,8 @@ def run_panel(status: Status, commands: Commands, stop, title: str, tray_region,
         bar.delete("all")
         if s.phase == "RECORDING" and s.timeout:
             color = "#2e7d32" if s.elapsed < warn_after_s else "#ef6c00"
-            bar.create_rectangle(0, 0, 1000 * min(1.0, s.elapsed / s.timeout), 18, fill=color, width=0)
-            bar.create_text(500, 9, text=f"{s.elapsed:4.1f} s / {s.timeout:g} s")
+            bar.create_rectangle(0, 0, 940 * min(1.0, s.elapsed / s.timeout), 18, fill=color, width=0)
+            bar.create_text(470, 9, text=f"{s.elapsed:4.1f} s / {s.timeout:g} s")
         library.refresh()
         for command, _, _, phases in BUTTONS:
             enabled = s.phase in phases and (command != "discard" or s.phase == "RECORDING" or bool(s.pending))

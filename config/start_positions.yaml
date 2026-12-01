@@ -1,0 +1,283 @@
+# Where the item starts in the pick recorder (scripts/common/start_positions.py, docs/pick-dataset.md).
+#
+# Two layouts, traced from the drawing of 2026-12-02 (assets/start_positions.png): the object is put on the tray
+# at the chosen position and the episode starts there. Caps use the caps layout, everything else bottles_cans. Coordinates are 0-1 inside the drawn square, seen as the panel
+# shows the front camera (the camera hangs upside down: the panel turns its picture round, the saved files are not turned).
+#   pose stand: the object stands up (a circle in the drawing), `at` is its centre
+#   pose lie:   the object lies down along the line (red in the drawing), `from` -> `to`; for the arms of the star
+#               in the middle (`directed`) the object lies on the centre with its top toward the tip (`from` is the centre end, `to` the tip)
+# Reading of the drawing, adjust here when it is wrong. Order = order of the slideshow.
+
+layouts:
+  bottles_cans:
+    frame: [48, 160, 508, 610]
+    size: [460, 450]
+    positions:
+    - id: s01
+      pose: stand
+      name: corner top left
+      at: [0.0761, 0.0733]
+    - id: s02
+      pose: stand
+      name: edge top
+      at: [0.4768, 0.0766]
+    - id: s03
+      pose: stand
+      name: corner top right
+      at: [0.9128, 0.083]
+    - id: s04
+      pose: stand
+      name: inner top left
+      at: [0.2474, 0.2616]
+    - id: s05
+      pose: stand
+      name: inner top right
+      at: [0.7295, 0.2616]
+    - id: s06
+      pose: stand
+      name: centre
+      at: [0.4768, 0.4645]
+    - id: s07
+      pose: stand
+      name: edge right
+      at: [0.885, 0.4757]
+    - id: s08
+      pose: stand
+      name: edge left
+      at: [0.0533, 0.5022]
+    - id: s09
+      pose: stand
+      name: inner bottom left
+      at: [0.2839, 0.7096]
+    - id: s10
+      pose: stand
+      name: inner bottom right
+      at: [0.6899, 0.7052]
+    - id: s11
+      pose: stand
+      name: corner bottom left
+      at: [0.0752, 0.9161]
+    - id: s12
+      pose: stand
+      name: edge bottom
+      at: [0.4952, 0.9195]
+    - id: s13
+      pose: stand
+      name: corner bottom right
+      at: [0.8973, 0.9109]
+    - id: l01
+      pose: lie
+      name: border top-left
+      from: [0.1022, 0.0622]
+      to: [0.3957, 0.0644]
+    - id: l02
+      pose: lie
+      name: border top-right
+      from: [0.5522, 0.0578]
+      to: [0.8739, 0.0667]
+    - id: l03
+      pose: lie
+      name: border right-upper
+      from: [0.9522, 0.1133]
+      to: [0.9522, 0.3978]
+    - id: l04
+      pose: lie
+      name: border right-lower
+      from: [0.9304, 0.5844]
+      to: [0.9304, 0.86]
+    - id: l05
+      pose: lie
+      name: border bottom-right
+      from: [0.587, 0.9356]
+      to: [0.8739, 0.9356]
+    - id: l06
+      pose: lie
+      name: border bottom-left
+      from: [0.1217, 0.9578]
+      to: [0.4043, 0.9578]
+    - id: l07
+      pose: lie
+      name: border left-lower
+      from: [0.0391, 0.6111]
+      to: [0.0391, 0.8689]
+    - id: l08
+      pose: lie
+      name: border left-upper
+      from: [0.0391, 0.1]
+      to: [0.0391, 0.4067]
+    - id: l09
+      pose: lie
+      name: inner top
+      from: [0.3522, 0.1489]
+      to: [0.6304, 0.1489]
+    - id: l10
+      pose: lie
+      name: inner right
+      from: [0.8022, 0.3267]
+      to: [0.8022, 0.6511]
+    - id: l11
+      pose: lie
+      name: inner bottom
+      from: [0.3217, 0.8378]
+      to: [0.6522, 0.8378]
+    - id: l12
+      pose: lie
+      name: inner left
+      from: [0.1826, 0.3444]
+      to: [0.1826, 0.6422]
+    - id: l13
+      pose: lie
+      name: diagonal top-left
+      from: [0.113, 0.1378]
+      to: [0.3261, 0.3289]
+    - id: l14
+      pose: lie
+      name: diagonal top-right
+      from: [0.8478, 0.1333]
+      to: [0.6565, 0.3244]
+    - id: l15
+      pose: lie
+      name: diagonal bottom-left
+      from: [0.1087, 0.8933]
+      to: [0.3196, 0.6667]
+    - id: l16
+      pose: lie
+      name: diagonal bottom-right
+      from: [0.613, 0.6444]
+      to: [0.8522, 0.8667]
+    - id: l17
+      pose: lie
+      name: centre arm up
+      directed: true
+      from: [0.4761, 0.44]
+      to: [0.4761, 0.2778]
+    - id: l18
+      pose: lie
+      name: centre arm up-right
+      directed: true
+      from: [0.513, 0.4333]
+      to: [0.5739, 0.3756]
+    - id: l19
+      pose: lie
+      name: centre arm right
+      directed: true
+      from: [0.513, 0.4667]
+      to: [0.6957, 0.4667]
+    - id: l20
+      pose: lie
+      name: centre arm down-right
+      directed: true
+      from: [0.513, 0.5]
+      to: [0.5783, 0.5622]
+    - id: l21
+      pose: lie
+      name: centre arm down
+      directed: true
+      from: [0.4783, 0.4933]
+      to: [0.4783, 0.6511]
+    - id: l22
+      pose: lie
+      name: centre arm down-left
+      directed: true
+      from: [0.4391, 0.5]
+      to: [0.3913, 0.5489]
+    - id: l23
+      pose: lie
+      name: centre arm left
+      directed: true
+      from: [0.4435, 0.4667]
+      to: [0.2978, 0.4667]
+    - id: l24
+      pose: lie
+      name: centre arm up-left
+      directed: true
+      from: [0.4435, 0.4289]
+      to: [0.3957, 0.3844]
+  caps:
+    frame: [702, 145, 1172, 604]
+    size: [470, 459]
+    positions:
+    - id: c01
+      pose: stand
+      name: spot 1
+      at: [0.0658, 0.0827]
+    - id: c02
+      pose: stand
+      name: spot 2
+      at: [0.3023, 0.0782]
+    - id: c03
+      pose: stand
+      name: spot 3
+      at: [0.6551, 0.0615]
+    - id: c04
+      pose: stand
+      name: spot 4
+      at: [0.9091, 0.0766]
+    - id: c05
+      pose: stand
+      name: spot 5
+      at: [0.0781, 0.2987]
+    - id: c06
+      pose: stand
+      name: spot 6
+      at: [0.2863, 0.2957]
+    - id: c07
+      pose: stand
+      name: spot 7
+      at: [0.4704, 0.1542]
+    - id: c08
+      pose: stand
+      name: spot 8
+      at: [0.8934, 0.2734]
+    - id: c09
+      pose: stand
+      name: spot 9
+      at: [0.2133, 0.492]
+    - id: c10
+      pose: stand
+      name: spot 10
+      at: [0.6512, 0.3075]
+    - id: c11
+      pose: stand
+      name: spot 11
+      at: [0.795, 0.4737]
+    - id: c12
+      pose: stand
+      name: spot 12
+      at: [0.0717, 0.6647]
+    - id: c13
+      pose: stand
+      name: spot 13
+      at: [0.2896, 0.6938]
+    - id: c14
+      pose: stand
+      name: spot 14
+      at: [0.4985, 0.5029]
+    - id: c15
+      pose: stand
+      name: spot 15
+      at: [0.6734, 0.6887]
+    - id: c16
+      pose: stand
+      name: spot 16
+      at: [0.8926, 0.693]
+    - id: c17
+      pose: stand
+      name: spot 17
+      at: [0.483, 0.7857]
+    - id: c18
+      pose: stand
+      name: spot 18
+      at: [0.0598, 0.9231]
+    - id: c19
+      pose: stand
+      name: spot 19
+      at: [0.3246, 0.9208]
+    - id: c20
+      pose: stand
+      name: spot 20
+      at: [0.6528, 0.9093]
+    - id: c21
+      pose: stand
+      name: spot 21
+      at: [0.8953, 0.9263]
