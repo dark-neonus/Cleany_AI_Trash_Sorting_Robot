@@ -30,6 +30,7 @@ repo id (ACT: LeRobot downloads `--policy.path=<repo id>` itself) or downloads a
 
 ```bash
 python scripts/common/models.py yolo          # -> ~/.cache/huggingface/hub/.../best.pt
+python scripts/common/models.py latest        # download the newest detector and pick model on the Hub
 ```
 
 Override a model for one run with the env vars of the script (`YOLO_MODEL`, `GRASP_MODEL` for
