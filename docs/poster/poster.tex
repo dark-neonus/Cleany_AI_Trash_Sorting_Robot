@@ -1,0 +1,268 @@
+% Final poster, A2 portrait, in the look of the midterm slides (docs/slides/midterm/midterm.tex).
+% Build: cd docs/poster && latexmk -xelatex poster.tex
+% Numbers: docs/reports/data_2026_11_30.md, scripts/tools/build_gallery.sh output,
+% docs/pipeline-proposal.md (Measurements), docs/yolo.md, midterm slides.
+\documentclass{article}
+\usepackage[paperwidth=420mm, paperheight=594mm, left=18mm, right=18mm, top=0mm, bottom=0mm]{geometry}
+\usepackage{fontspec}
+\setsansfont{Lato}[BoldFont=Lato Bold]
+\setmainfont{Lato}[BoldFont=Lato Bold]
+\newfontfamily\latoblack{Lato Black}
+\newfontfamily\latolight{Lato Light}
+\newfontfamily\fa{FontAwesome}[BoldFont=FontAwesome]
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[most]{tcolorbox}
+\graphicspath{{figures/}}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\hyphenpenalty=10000 \exhyphenpenalty=10000
+
+% --- palette of the midterm slides -------------------------------------------
+\definecolor{ink}{HTML}{1A2B22}
+\definecolor{forest}{HTML}{1E4D36}
+\definecolor{fern}{HTML}{2F7A4D}
+\definecolor{sage}{HTML}{9CC5A1}
+\definecolor{mint}{HTML}{E4F1E1}
+\definecolor{paper}{HTML}{FBFAF5}
+\definecolor{sand}{HTML}{F1ECDD}
+\definecolor{muted}{HTML}{6E7D72}
+\definecolor{metal}{HTML}{3E73B0}
+\definecolor{plastic}{HTML}{E2A13A}
+\definecolor{warn}{HTML}{C65B3F}
+\pagecolor{paper}
+
+% --- icons (FontAwesome 4, as in the slides) ---------------------------------
+\newcommand{\faicon}[1]{{\fa\symbol{"#1}}}
+\newcommand{\iLeaf}{\faicon{F06C}}
+\newcommand{\iRecycle}{\faicon{F1B8}}
+\newcommand{\iCamera}{\faicon{F030}}
+\newcommand{\iCheck}{\faicon{F00C}}
+\newcommand{\iGithub}{\faicon{F09B}}
+\newcommand{\iHand}{\faicon{F255}}
+\newcommand{\iBolt}{\faicon{F0E7}}
+\newcommand{\iChip}{\faicon{F2DB}}
+\newcommand{\iSearch}{\faicon{F002}}
+\newcommand{\iWarn}{\faicon{F071}}
+\newcommand{\iTrash}{\faicon{F1F8}}
+\newcommand{\iRocket}{\faicon{F135}}
+\newcommand{\iUniversity}{\faicon{F19C}}
+\newcommand{\iClock}{\faicon{F017}}
+
+% --- sizes for A2 ------------------------------------------------------------
+\newcommand{\body}{\fontsize{15}{19.5}\selectfont}
+\renewcommand{\small}{\fontsize{13}{16.5}\selectfont}
+\renewcommand{\tiny}{\fontsize{11}{13.5}\selectfont}
+\newcommand{\bignum}[1]{{\latoblack\fontsize{34}{36}\selectfont\color{fern}#1}}
+\newcommand{\muted}[1]{{\small\color{muted}#1}}
+\newcommand{\done}{\tikz[baseline=-0.7ex]\node[circle, fill=fern, text=white, inner sep=0pt,
+  minimum size=1.2em, font=\tiny]{\iCheck};}
+\newcommand{\risk}{\tikz[baseline=-0.7ex]\node[circle, fill=warn, text=white, inner sep=0pt,
+  minimum size=1.2em, font=\tiny]{\iWarn};}
+\newcommand{\chip}[2]{\tikz[baseline=-0.75ex]\node[fill=#1, text=white, rounded corners=5pt,
+  inner xsep=6pt, inner ysep=2.5pt, font=\tiny\bfseries]{#2};}
+% a check or risk line with a hanging indent
+\newcommand{\point}[2]{\par\hangindent=1.75em\hangafter=1\noindent\makebox[1.75em][l]{#1}#2\par\vspace{1mm}}
+
+% a numbered section card: \begin{card}[options]{number}{title}
+\newtcolorbox{card}[3][]{enhanced, colback=white, colframe=sage, boxrule=1.2pt, arc=9pt,
+  left=9mm, right=9mm, top=18mm, bottom=5mm, fontupper=\body\color{ink}\raggedright,
+  overlay={\node[anchor=north west, fill=fern, text=white, rounded corners=6pt,
+      minimum size=10.5mm, font=\latoblack\fontsize{21}{21}\selectfont]
+      at ([xshift=9mm, yshift=-5.5mm]frame.north west) (num) {#2};
+    \node[anchor=west, font=\latoblack\fontsize{24}{26}\selectfont, text=forest]
+      at ([xshift=4mm]num.east) {#3};}, #1}
+
+\tikzset{
+  st/.style={rounded corners=7pt, minimum height=12mm, text width=40mm, inner xsep=4pt,
+    font=\small, align=center},
+  blk/.style={st, fill=forest, text=white, font=\small\bfseries},
+  leaf/.style={st, fill=mint, text=ink},
+  door/.style={st, fill=sand, text=ink},
+  arr/.style={-{Stealth[length=4mm]}, line width=1.5pt, draw=forest},
+  fail/.style={-{Stealth[length=4mm]}, line width=1.5pt, draw=warn, dash pattern=on 5pt off 3pt},
+  lbl/.style={font=\tiny\bfseries, fill=white, inner sep=2pt},
+}
+
+\begin{document}
+\begin{tikzpicture}[remember picture, overlay]
+  \shade[left color=forest, right color=fern] (current page.north west) rectangle ([yshift=-90mm]current page.north east);
+  \node[text=white, opacity=0.07, font=\fontsize{260}{260}\selectfont]
+    at ([xshift=-60mm, yshift=-48mm]current page.north east) {\iRecycle};
+  \node[text=sage, opacity=0.35, rotate=-25, font=\fontsize{64}{64}\selectfont]
+    at ([xshift=-20mm, yshift=-19mm]current page.north east) {\iLeaf};
+  \fill[plastic] ([xshift=18mm, yshift=-81mm]current page.north west) rectangle ++(24mm, 3pt);
+  \fill[metal] ([xshift=42mm, yshift=-81mm]current page.north west) rectangle ++(24mm, 3pt);
+  \fill[sage] ([xshift=66mm, yshift=-81mm]current page.north west) rectangle ++(24mm, 3pt);
+  \fill[fern] (current page.south west) rectangle ([yshift=3pt]current page.south east);
+\end{tikzpicture}%
+\vspace*{9mm}
+
+% ============================================================== header
+{\color{white}
+\tikz\node[fill=white, fill opacity=0.15, text opacity=1, text=white, rounded corners=9pt,
+  inner xsep=10pt, inner ysep=5pt, font=\small\bfseries]{\iUniversity\enspace UKRAINIAN CATHOLIC UNIVERSITY \,·\, ARTIFICIAL INTELLIGENCE COURSE \,·\, 2026};\par\vspace{4mm}
+{\latoblack\fontsize{76}{78}\selectfont Cleany}\par\vspace{1mm}
+{\latolight\fontsize{31}{36}\selectfont A robot arm in a box that sorts trash: metal, plastic, or the mixed bin}\par\vspace{5mm}
+{\fontsize{20}{24}\selectfont\bfseries Yelyzaveta Bugir \quad·\quad Nazar Pasichnyk}\hfill
+{\small\color{white!80!sage}\iGithub\enspace github.com/dark-neonus/Cleany\_AI\_Trash\_Sorting\_Robot}\par}
+
+\vspace{12mm}
+% ============================================================== row 1
+\begin{card}[width=188mm, equal height group=r1, nobeforeafter, box align=top]{1}{The problem}
+  Recyclables thrown into a mixed bin are lost: mixed with food and paper, metal and plastic
+  are slow and dirty to pick out by hand. Sorting plants do it with cameras, near-infrared
+  sensors and air jets, but they are sized and priced for a plant, not for the place where
+  trash is born: an office, a dorm, a kitchen.\par\vspace{3mm}
+  \textbf{Goal:} a small, cheap robot that sorts at the source. An item is dropped into the box;
+  the arm puts it into the \textcolor{metal}{\textbf{metal}} or
+  \textcolor{plastic!80!black}{\textbf{plastic}} bin, and anything it is not sure about falls
+  through trap doors into the \textbf{mixed} bin.\par\vspace{4mm}
+  \muted{\iHand\ SO-101 arm \enspace \iCamera\ top + wrist camera \enspace \iChip\ ESP32 doors \enspace \iBolt\ one laptop GPU (4 GB)}
+\end{card}\hfill
+\begin{card}[width=188mm, equal height group=r1, nobeforeafter, box align=top]{2}{What exists}
+  \small\renewcommand{\arraystretch}{1.2}
+  \begin{tabular}{@{}>{\bfseries\raggedright\arraybackslash}p{36mm}>{\raggedright\arraybackslash}p{128mm}@{}}
+    Sorting plants & NIR sensors, air jets, delta robots: fast, but built for a plant \\
+    Detectors & YOLO family: small and fast, but closed-set. RF-DETR (DINOv2 backbone): 12$\times$ larger \\
+    Open-set vision & frozen DINOv2/v3 features + nearest neighbours can say ``unlike anything known''. Softmax cannot: 44\,\% of unknowns still pass at confidence $\geq$\,0.9 [EGUR-A] \\
+    Robot learning & ACT and Diffusion Policy learn from 50--100 demos (SO-101: 9/10 vs 8/10). VLAs (SmolVLA, $\pi_0$) are too big for us; all stay under 13\,\% on unseen tasks [Imitator Game] \\
+  \end{tabular}\par\vspace{3mm}
+  \muted{\iSearch\ Trend: frozen foundation-model features + a small task-specific head}
+\end{card}
+
+\vspace{5mm}
+% ============================================================== row 2
+\begin{card}{3}{Our solution: math for what is predictable, models only where needed}
+  \begin{minipage}[c]{50mm}
+    \centering
+    \tikz\node[inner sep=0pt, draw=sage, line width=1.5pt, rounded corners=3pt]
+      {\includegraphics[width=50mm]{setup_v3_workspace_labeled.png}};\par\vspace{2mm}
+    \muted{the box: own light, fixed cameras, two bins, trap doors}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{300mm}
+    \centering
+    \begin{tikzpicture}
+      % row 1: see and decide
+      \node[leaf] (wait) at (0,0) {\iCamera\ tray changed?\\background diff};
+      \node[leaf] (settle) at (56mm,0) {item still\\for 0.5 s};
+      \node[blk] (yolo) at (112mm,0) {YOLO26n\\item boxes};
+      \node[blk] (dino) at (168mm,0) {DINOv3 ViT-B\\k-NN gallery};
+      \node[door] (drop) at (240mm,-19mm) {\iTrash\ trap doors\\$\to$ mixed bin};
+      % row 2: pick and place
+      \node[leaf] (hover) at (0,-38mm) {hover pose};
+      \node[blk] (grasp) at (56mm,-38mm) {pick model\\ACT + DINOv3};
+      \node[leaf] (check) at (112mm,-38mm) {grasp check\\gripper servo};
+      \node[leaf, fill=metal!20] (bin) at (168mm,-38mm) {carry to the\\metal / plastic bin};
+      \node[font=\tiny\bfseries, text=muted, anchor=south west] at ([yshift=2mm]wait.north west) {1 \,SEE AND DECIDE};
+      \node[font=\tiny\bfseries, text=muted, anchor=north west] at ([yshift=-2mm]hover.south west) {2 \,PICK AND PLACE};
+      \draw[arr] (wait) -- (settle);
+      \draw[arr] (settle) -- (yolo);
+      \draw[arr] (yolo) -- (dino);
+      \draw[arr] (dino.south) -- ++(0,-6.5mm) -| node[lbl, pos=0.25, text=fern] {metal or plastic} (hover.north);
+      \draw[arr] (hover) -- (grasp);
+      \draw[arr] (grasp) -- (check);
+      \draw[arr] (check) -- (bin);
+      \draw[fail] (dino.east) -| node[lbl, pos=0.3, text=warn] {other / unsure} (drop.north);
+      \draw[fail] (check.south) -- ++(0,-6mm) -| node[lbl, pos=0.25, text=warn] {3 failed tries} (drop.south);
+    \end{tikzpicture}\par\vspace{3mm}
+    \chip{forest}{MODEL}\ \muted{what the item is, and the grasp}\qquad
+    \chip{sage!70!black}{MATH}\ \muted{state machine, minimum-jerk moves between captured poses}\qquad
+    \chip{sand!45!black}{ESP32}\ \muted{doors}
+  \end{minipage}
+\end{card}
+
+\vspace{5mm}
+% ============================================================== row 3
+\begin{card}[width=188mm, equal height group=r3, nobeforeafter, box align=top]{4}{Why this method}
+  \small\renewcommand{\arraystretch}{1.15}
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{44mm}>{\raggedright\arraybackslash}p{120mm}@{}}
+    \toprule
+    \textbf{Choice} & \textbf{Why, and what we dropped} \\
+    \midrule
+    \textbf{Learn only hover $\to$ lifted} & the grasp is \textbf{17\,\%} of a demo (3.1 s); a script does the other 83\,\% perfectly. Before: one ACT per material, whole 20 s \\
+    \textbf{Closed box} & models only work in the scene they were recorded in: own light, fixed cameras \\
+    \textbf{One-class YOLO26n} & 2.4\,M parameters, 9 ms a frame, finds unlabelled items. RF-DETR: 30.5\,M \\
+    \textbf{DINOv3 + k-NN} & open set: no ``other'' class to train; a new item is new crops. Dropped: YOLO classes \\
+    \textbf{ACT + frozen DINOv3} & pretrained features for new items and light; 1.5 s chunks. Dropped: SmolVLA (failed pilot) \\
+    \textbf{Doubt $\to$ mixed bin} & a wrong item spoils a bin, a can in the mixed bin loses one item \\
+    \bottomrule
+  \end{tabular}
+\end{card}\hfill
+\begin{card}[width=188mm, equal height group=r3, nobeforeafter, box align=top]{5}{Results}
+  \begin{minipage}[t]{46mm}\raggedright
+    \bignum{83}\par{\small pick demos, 18\,k frames}\par\vspace{2mm}
+    \bignum{20}\par{\small items: 4 metal, 9 plastic, 7 other}\par\vspace{2mm}
+    \bignum{0.985}\par{\small item detector mAP\textsubscript{50}, 105 box frames}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{120mm}\raggedright
+    {\small\bfseries Material classifier on unseen items}\par\vspace{1mm}
+    \begin{tikzpicture}
+      \begin{axis}[xbar, width=86mm, height=44mm, xmin=0, xmax=100,
+        bar width=7mm, bar shift=0pt, symbolic y coords={S,Saug,Laug,Baug}, ytick={S,Saug,Laug,Baug},
+        enlarge y limits=0.16, y dir=reverse,
+        yticklabels={ViT-S class token, + augmentation, ViT-L + augm., \textbf{ViT-B patch mean}},
+        axis line style={draw=none}, tick style={draw=none}, xtick=\empty,
+        yticklabel style={font=\tiny, text=ink, align=right},
+        nodes near coords={\pgfmathprintnumber[assume math mode=true]{\pgfplotspointmeta}\,\%},
+        nodes near coords style={font=\tiny\bfseries, text=ink, anchor=west}, point meta=x]
+        \addplot[fill=sage, draw=none] coordinates {(45,S) (51,Saug) (66,Laug)};
+        \addplot[fill=fern, draw=none] coordinates {(79,Baug)};
+      \end{axis}
+    \end{tikzpicture}\par
+    \muted{metal and plastic crops put into the right bin. For all four: \textbf{0\,\% into the
+    wrong bin}, $\geq$\,88\,\% of other items kept out. Each of 24 items held out in turn, 85 crops}
+  \end{minipage}\par\vspace{3mm}
+  \begin{minipage}[c]{110mm}
+    \includegraphics[width=35mm]{front_0.jpg}\hfill
+    \includegraphics[width=35mm]{front_1.jpg}\hfill
+    \includegraphics[width=35mm]{front_2.jpg}\par\vspace{1mm}
+    \muted{top camera: detector boxes, coloured by material}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{56mm}\small\raggedright
+    \point{\done}{Open table, before the box: \textbf{9/10} plastic, \textbf{8/10} metal}
+    \point{\textcolor{plastic!80!black}{\iClock}}{In the box, on the arm: \textbf{being measured} (Dec.)}
+  \end{minipage}
+\end{card}
+
+\vspace{5mm}
+% ============================================================== row 4
+\begin{card}[width=188mm, equal height group=r4, nobeforeafter, box align=top]{6}{Strengths, limits, edge cases}
+  \small
+  \begin{minipage}[t]{112mm}\raggedright
+  \point{\done}{Never guesses: doubt, a rolling item or 3 failed grasps send the item to the mixed bin}
+  \point{\done}{A new item needs only new crops in the gallery, no retraining}
+  \point{\risk}{\textbf{Unusual shapes are rejected:} crushed can 3/4, loose bottle handle 4/4 went to mixed}
+  \point{\risk}{\textbf{A foil blister looks like metal:} 1 of its 7 crops went to the metal bin}
+  \point{\risk}{Clear plastic on the light tray barely changes the image, so YOLO also wakes the robot}
+  \point{\risk}{Moving a camera or the box means recording the data again}
+  \point{\risk}{Small data: 1 crop is 2\,\%, and only 4 metal items so far}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{52mm}\raggedright
+    \vspace{0pt}\includegraphics[width=\linewidth]{crops_metal_grid.jpg}\par\vspace{1mm}
+    \muted{all metal items so far; the crushed can (top right) is the hard one}
+  \end{minipage}
+\end{card}\hfill
+\begin{card}[width=188mm, equal height group=r4, nobeforeafter, box align=top]{7}{Conclusions}
+  \point{\done}{\textbf{Split the task.} Models only see and grasp; scripted moves do the rest. Far fewer demos are needed, and a failure points at one part.}
+  \point{\done}{\textbf{Open set for free.} A frozen DINOv3 with k-NN rejects unknown items without training. \emph{How} features are pooled mattered more than model size: ViT-B patch mean 79\,\%, ViT-L 66\,\%.}
+  \point{\done}{\textbf{Data beats tuning.} More tuning gained at most 2 crops; the next gains come from more metal and deformed items.}
+  \vspace{3mm}
+  {\bfseries\color{fern}\iRocket\enspace Next:} grasp success on the arm, ACT vs Diffusion Policy,
+  several items at once, running on a Jetson instead of a laptop.\par\vspace{5mm}
+  \tcbox[colback=mint, colframe=mint, arc=8pt, left=4mm, right=4mm, top=2mm, bottom=2mm, nobeforeafter]{%
+    \parbox{150mm}{\raggedright{\bfseries\color{fern}\iRecycle\enspace Take-away:} let models do only what is
+    hard to script, and give them a safe way to say ``not sure''.}}
+\end{card}
+
+\vfill
+{\tiny\color{muted}\iRecycle\enspace Cleany \,·\, UCU AI course 2026 \,·\, built with LeRobot, YOLO26, DINOv3 \,·\,
+  Sources: EGUR-A (arXiv 2605.17818) \,·\, The Imitator Game (arXiv 2608.22301) \,·\, so101-block-to-bin (GitHub) \,·\, RF-DETR vs YOLO (Roboflow) \,·\, DINOv3 (arXiv 2508.10104)}
+\vspace*{8mm}
+\end{document}
