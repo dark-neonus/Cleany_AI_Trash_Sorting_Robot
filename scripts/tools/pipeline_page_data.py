@@ -164,6 +164,7 @@ def act_load(path: str, device: str = "cpu"):
 def act_plan(policy, state: np.ndarray, front: np.ndarray, wrist: np.ndarray) -> np.ndarray:
     """The model's whole 45-step plan (normalised leader units) from one observation: (45, 6)."""
     import torch
+
     from lerobot.policies.utils import prepare_observation_for_inference
 
     frame = {"observation.state": state, "observation.images.front": front, "observation.images.wrist": wrist}
