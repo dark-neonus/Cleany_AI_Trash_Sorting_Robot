@@ -18,7 +18,9 @@ from start_positions import Picker, layout_for
 
 BG, GRID, MUTED, GREEN, AMBER, WHITE = "#1c1c1c", "#555555", "#8a8a8a", "#3cdc3c", "#ffab00", "#ffffff"
 CIRCLE = 20  # radius of a drawn circle, in drawing pixels
-CANVAS = (400, 390)
+CANVAS = (400, 436)
+STRIP = 46  # height under the map for the freestyle cells
+CELL = 17  # half-diagonal of a freestyle diamond
 PREVIEW = (192, 144)
 PULSE_MS = 450
 NOTHING = "No Image recorded yet"
@@ -95,6 +97,11 @@ class PositionsView:
 
     def click(self, event):
         layout = self.picker.layout
+        for position, (cx, cy) in self.free_cells():
+            if abs(event.x - cx) + abs(event.y - cy) <= CELL + 2:
+                self.picker.stop_slideshow()
+                self.choose(position.id)
+                return
         x0, y0, k = self.geometry()
         w, h = layout.size
         position = layout.nearest((event.x - x0) / (k * w), (event.y - y0) / (k * h), limit=14, circle=CIRCLE + 2)
@@ -122,8 +129,14 @@ class PositionsView:
 
     def geometry(self):
         w, h = self.picker.layout.size
-        k = min((CANVAS[0] - 20) / w, (CANVAS[1] - 20) / h)
-        return (CANVAS[0] - w * k) / 2, (CANVAS[1] - h * k) / 2, k
+        k = min((CANVAS[0] - 20) / w, (CANVAS[1] - 20 - STRIP) / h)
+        return (CANVAS[0] - w * k) / 2, 10, k
+
+    def free_cells(self):
+        """[(position, (x, y))]: the freestyle cells in a row under the map."""
+        cells = self.picker.layout.free
+        step = (CANVAS[0] - 20) / max(len(cells), 1)
+        return [(p, (10 + step * (i + 0.5), CANVAS[1] - STRIP / 2 - 2)) for i, p in enumerate(cells)]
 
     def draw(self):
         canvas, picker = self.canvas, self.picker
@@ -132,7 +145,22 @@ class PositionsView:
         w, h = picker.layout.size
         canvas.create_rectangle(x0, y0, x0 + w * k, y0 + h * k, outline=GRID, width=2)
         done = picker.done()
+        for position, (cx, cy) in self.free_cells():
+            current = self.chosen and position is picker.position
+            ok = position.id in done
+            r = CELL
+            canvas.create_polygon(cx, cy - r, cx + r, cy, cx, cy + r, cx - r, cy, outline=GREEN if ok else MUTED, width=3,
+                                  fill="#1f5f1f" if ok else "")
+            if current:
+                r += 6
+                canvas.create_polygon(cx, cy - r, cx + r, cy, cx, cy + r, cx - r, cy, fill="", width=4,
+                                      outline=WHITE if picker.slideshow and self.pulse else AMBER)
+            canvas.create_text(cx, cy, text=position.id[1:].lstrip("0"), fill=AMBER if current else MUTED,
+                               font=("Sans", 8, "bold" if current else "normal"))
+        canvas.create_text(10, CANVAS[1] - STRIP + 2, text="freestyle (any place)", fill=MUTED, anchor="w", font=("Sans", 7))
         for position in picker.layout.positions:
+            if position.pose == "free":
+                continue
             colour = GREEN if position.id in done else MUTED
             current = self.chosen and position is picker.position
             width = max(3, 6 * k)
@@ -214,7 +242,7 @@ class PositionsView:
             self.preview_title.config(text="")
         else:
             test = item.split == "test"
-            where = f"{picker.position.id} · {picker.position.name} ({'stands' if picker.position.pose == 'stand' else 'lies'})"
+            where = f"{picker.position.id} · {picker.position.name} ({ {'stand': 'stands', 'lie': 'lies'}.get(picker.position.pose, 'anywhere') })"
             self.title.config(text=f"{item.label()}  ·  {done}/{total} positions" + (f"  ·  {where}" if self.chosen else ""))
             self.preview_title.config(text=("Test image at home" if test else "First frame of its episode")
                                       + (f" · {picker.position.id}" if self.chosen else ""))

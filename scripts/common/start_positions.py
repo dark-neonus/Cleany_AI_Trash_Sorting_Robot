@@ -17,6 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 CAP_LAYOUT, DEFAULT_LAYOUT = "caps", "bottles_cans"
+FREE, FREE_COUNT = "free", 10  # freestyle cells under each map: the object is put anywhere, at random
 
 
 class StartPositionsError(Exception):
@@ -35,6 +36,8 @@ class Position:
 
     @property
     def centre(self) -> tuple[float, float]:
+        if self.pose == FREE:
+            return 0.5, 0.5
         if self.at is not None:
             return self.at
         return (self.start[0] + self.end[0]) / 2, (self.start[1] + self.end[1]) / 2
@@ -43,6 +46,8 @@ class Position:
         """How far (x, y), in 0-1 frame units, is from the drawn shape in drawing pixels; `reach` is the radius
         of a circle: the distance is to its edge, negative inside, so a circle wins over a line drawn across it."""
         sx, sy = scale
+        if self.pose == FREE:  # not on the map: the panel draws these cells under it
+            return float("inf")
         if self.at is not None:
             return math.hypot((x - self.at[0]) * sx, (y - self.at[1]) * sy) - reach
         (x1, y1), (x2, y2) = self.start, self.end
@@ -64,6 +69,10 @@ class Layout:
             if position.id == position_id:
                 return position
         raise KeyError(position_id)
+
+    @property
+    def free(self) -> tuple[Position, ...]:
+        return tuple(p for p in self.positions if p.pose == FREE)
 
     def nearest(self, x: float, y: float, limit: float, circle: float = 22.0) -> Position | None:
         """The position under a click at (x, y) (0-1), or None when nothing is within `limit` drawing pixels."""
@@ -88,6 +97,7 @@ def load_layouts(config: dict) -> dict[str, Layout]:
                                       _point(p["at"]) if "at" in p else None,
                                       _point(p["from"]) if "from" in p else None,
                                       _point(p["to"]) if "to" in p else None, bool(p.get("directed", False))))
+        positions += [Position(f"f{i:02d}", FREE, f"freestyle {i}") for i in range(1, int(raw.get("free", FREE_COUNT)) + 1)]
         ids = [p.id for p in positions]
         if len(set(ids)) != len(ids):
             raise StartPositionsError(f"layout {key}: a position id is used twice")

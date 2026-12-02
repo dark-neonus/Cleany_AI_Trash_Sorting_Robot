@@ -20,7 +20,7 @@ def picker(done=()):
 def test_the_drawing_has_the_positions_of_the_sketch():
     bottles, caps = LAYOUTS["bottles_cans"], LAYOUTS["caps"]
     assert (sum(p.pose == "stand" for p in bottles.positions), sum(p.pose == "lie" for p in bottles.positions)) == (13, 24)
-    assert len(caps.positions) == 21 and all(p.pose == "stand" for p in caps.positions)
+    assert len(caps.positions) == 31 and all(p.pose in ("stand", "free") for p in caps.positions)
     for layout in LAYOUTS.values():
         for p in layout.positions:
             assert all(0 <= v <= 1 for point in (p.at, p.start, p.end) if point for v in point), p.id
@@ -71,7 +71,7 @@ def test_the_slideshow_ends_after_the_last_position_and_not_without_one():
     p.after_record()
     assert not p.slideshow and p.position is p.layout.positions[-1]
     full = picker(done=[("m01", q.id) for q in LAYOUTS["bottles_cans"].positions])
-    assert full.start_slideshow() is False and not full.slideshow and len(full.done()) == 37
+    assert full.start_slideshow() is False and not full.slideshow and len(full.done()) == 47
 
 
 def test_recorded_positions_are_per_object():
@@ -79,3 +79,10 @@ def test_recorded_positions_are_per_object():
     assert p.done() == {"s01"}
     p.set_object("m02", "can")
     assert p.done() == set()
+
+
+def test_every_map_has_ten_freestyle_cells_that_are_never_hit_by_a_click_on_the_map():
+    for layout in LAYOUTS.values():
+        assert [p.id for p in layout.free] == [f"f{i:02d}" for i in range(1, 11)]
+        assert all(layout.nearest(x / 10, y / 10, limit=1e9).pose != "free" for x in range(11) for y in range(11))
+        assert layout.get("f03").pose == "free"
