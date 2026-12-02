@@ -367,6 +367,15 @@ Space / Esc / Backspace start, cancel and discard; the red button is the emergen
 screenshot of both cameras. The script drives the leader's gripper too (`start.drive_leader_gripper: true`, needs a 7.4 V servo there): every episode
 starts with the gripper about closed, as the pipeline starts the pick model (`grasp.policy_start_gripper`). Step by step and what the panel shows: [docs/pick-dataset.md](docs/pick-dataset.md).
 
+### How the pipeline works: pipeline.html
+
+[pipeline.html](pipeline.html) (open it in a browser, one self-contained file) is the explorable picture of the whole pipeline: every
+block (cameras, tray-change detector, YOLO, DINO + gallery, state machine, ACT, arm, grasp check, doors, and how the models are
+trained) with its parameters, its input and output, and what it does to a real v2 example: YOLO's boxes, the crop DINO gets
+and what it sees in it, the item's position relative to the drop mechanism, and ACT's 45-step plan drawn over the camera.
+Zoom and drag, click a picture to see it full size, unfold architectures with the buttons under a block. Rebuild it after new
+data or models: `python scripts/tools/build_pipeline_page.py` (it runs the cached models on the recorded examples).
+
 ### Run the box pipeline
 
 ```bash

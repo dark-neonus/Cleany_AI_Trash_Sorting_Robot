@@ -1,0 +1,699 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cleany: how the sorting pipeline works</title>
+<style>
+:root{
+  --bg:#eef1f5; --card:#ffffff; --ink:#1b2330; --muted:#5d6b7e; --line:#c9d1dc; --grid:#dde3ea;
+  --sensor:#00897b; --perception:#1e63d8; --decision:#7b3fc9; --policy:#e8741a; --actuator:#2e9d4f; --training:#6b7785;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+  font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+header{position:fixed;z-index:50;left:0;right:0;top:0;height:56px;display:flex;align-items:center;gap:18px;padding:0 18px;
+  background:rgba(255,255,255,.94);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+header>*{white-space:nowrap}
+header h1{font-size:17px;margin:0;font-weight:650;white-space:nowrap}
+header .sub{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+header .sp{flex:1}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:#fff;padding:6px 11px;font:inherit;cursor:pointer;color:var(--ink)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--ink);color:#fff}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 11px;font:inherit;cursor:pointer;color:var(--ink)}
+.btn:hover{background:#f3f5f8}
+label.lbl{font-size:12px;color:var(--muted);margin-right:-8px}
+#viewport{position:absolute;inset:56px 0 0 0;overflow:hidden;cursor:grab;touch-action:none;
+  background-image:radial-gradient(var(--grid) 1.2px,transparent 1.2px);background-size:34px 34px}
+#viewport.drag{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+#edges{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.hint{position:fixed;z-index:40;left:18px;bottom:14px;background:rgba(27,35,48,.88);color:#fff;border-radius:10px;
+  padding:9px 13px;font-size:13px;max-width:560px}
+.hint b{color:#ffd37a}
+#minimap{position:fixed;z-index:40;right:16px;bottom:14px;width:230px;height:150px;background:rgba(255,255,255,.92);
+  border:1px solid var(--line);border-radius:10px;overflow:hidden}
+#minimap .mb{position:absolute;border-radius:2px;opacity:.85}
+#minimap .vp{position:absolute;border:2px solid #111;background:rgba(0,0,0,.05)}
+
+/* blocks */
+.blk{position:absolute;background:var(--card);border-radius:18px;box-shadow:0 2px 0 rgba(0,0,0,.04),0 14px 40px rgba(25,40,70,.13);
+  border:1px solid var(--line);overflow:hidden;font-size:20px;line-height:1.38}
+.blk header{position:static;height:auto;display:block;padding:20px 26px 16px;background:var(--c);color:#fff;border:0;backdrop-filter:none}
+.blk .tag{font-size:15px;letter-spacing:.08em;text-transform:uppercase;opacity:.85;font-weight:600}
+.blk h2{margin:2px 0 0;font-size:34px;font-weight:700;letter-spacing:-.01em;cursor:zoom-in}
+.blk .sub2{font-size:19px;opacity:.92;margin-top:2px}
+.blk .inner{padding:20px 26px 24px}
+.kind-sensor{--c:var(--sensor)} .kind-perception{--c:var(--perception)} .kind-decision{--c:var(--decision)}
+.kind-policy{--c:var(--policy)} .kind-actuator{--c:var(--actuator)} .kind-training{--c:var(--training)}
+.fig{position:relative;margin:0 0 14px}
+.fig img,.fig canvas{display:block;width:100%;border-radius:10px;border:1px solid var(--line);background:#111}
+.fig figcaption,.cap{font-size:16px;color:var(--muted);margin-top:6px}
+.cap b,.fig figcaption b{color:var(--ink)}
+.row{display:flex;gap:14px;align-items:flex-start}
+.row>*{min-width:0}
+.io{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 12px}
+.io span{font-size:16px;border-radius:999px;padding:3px 12px;background:#eef1f5;border:1px solid var(--line)}
+.io .in{border-color:#9ec0f3;background:#eaf2ff} .io .out{border-color:#a9dcb8;background:#eaf8ee}
+table.p{width:100%;border-collapse:collapse;font-size:17px;margin-top:4px}
+table.p td{padding:4px 6px;border-top:1px solid #edf0f4;vertical-align:top}
+table.p td:first-child{color:var(--muted);width:42%;white-space:nowrap}
+table.p td b{font-weight:650}
+.mono{font-family:var(--mono);font-size:.92em}
+[data-tip]{cursor:help;border-bottom:1px dotted #98a4b5;position:relative}
+[data-tip]:hover::after{content:attr(data-tip);position:absolute;left:0;top:100%;z-index:30;width:360px;white-space:normal;
+  background:#1b2330;color:#fff;padding:8px 11px;border-radius:8px;font-size:15px;font-weight:400;line-height:1.35;
+  box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.acts button{border:1px solid var(--c);color:var(--c);background:#fff;border-radius:10px;padding:8px 15px;font:600 17px/1 inherit;cursor:pointer}
+.acts button:hover,.acts button.on{background:var(--c);color:#fff}
+.badge-note{display:inline-block;font-size:14px;background:#fff4d6;border:1px solid #f1d58a;color:#6a4b00;border-radius:8px;padding:3px 9px;margin:4px 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.chip{font-family:var(--mono);font-size:16px;background:#f3f5f8;border:1px solid var(--line);border-radius:8px;padding:3px 9px}
+.chip.hi{background:#e8f6ec;border-color:#a9dcb8}
+.chip.ora{background:#fff1e0;border-color:#f3c48f}
+
+/* popovers (expandable sections) */
+.pop{position:absolute;z-index:20;background:#fff;border-radius:18px;border:2px solid var(--c);
+  box-shadow:0 30px 80px rgba(20,30,60,.35);padding:22px 28px 26px;font-size:20px}
+.pop h3{margin:0 40px 10px 0;font-size:26px;color:var(--c)}
+.pop .x{position:absolute;right:16px;top:12px;border:1px solid var(--line);background:#fff;border-radius:8px;
+  width:38px;height:38px;font-size:22px;cursor:pointer}
+.pop p{margin:.4em 0}
+.pop svg text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+
+/* data badges on the arrows */
+.badge{position:absolute;transform:translate(-50%,-50%);background:#fff;border:1px solid var(--line);border-radius:12px;
+  box-shadow:0 8px 24px rgba(25,40,70,.16);padding:8px 8px 9px;font-size:16px;line-height:1.3;z-index:5;text-align:left}
+.badge img{display:block;width:100%;border-radius:7px;border:1px solid var(--line);cursor:zoom-in;background:#111}
+.badge .t{margin-top:5px;color:var(--muted)} .badge .t b{color:var(--ink)}
+.badge .chips{margin:4px 0 0}
+.badge .chip{font-size:15px}
+.badge.small{padding:10px 14px;min-width:240px;max-width:330px}
+.edge-label{font:600 15px system-ui,sans-serif;fill:#5d6b7e}
+
+/* lightbox */
+#lb{position:fixed;inset:0;z-index:100;background:rgba(10,14,22,.92);display:none;overflow:hidden;cursor:grab}
+#lb.on{display:block}
+#lb img{position:absolute;left:0;top:0;transform-origin:0 0;image-rendering:auto;max-width:none;border-radius:6px}
+#lb .cap2{position:fixed;left:0;right:0;bottom:14px;text-align:center;color:#cfd6e3;font-size:14px}
+#lb .close{position:fixed;right:18px;top:14px;color:#fff;font-size:34px;cursor:pointer;border:0;background:none}
+.slider{width:100%}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:16px;color:var(--muted);margin-top:8px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px}
+.bars .bar{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:17px}
+.bars .bar span.n{width:78px}
+.bars .track{position:relative;flex:1;height:22px;background:#eef1f5;border-radius:6px;overflow:visible}
+.bars .fill{height:100%;border-radius:6px}
+.bars .thr{position:absolute;top:-4px;bottom:-4px;width:2px;background:#d33}
+.bars .v{width:64px;text-align:right;font-family:var(--mono);font-size:16px}
+details.more{margin-top:8px;font-size:17px}
+details.more summary{cursor:pointer;color:var(--c);font-weight:600}
+</style>
+</head>
+<body>
+<header>
+  <h1>Cleany: how the sorting pipeline works</h1>
+  <span class="sub" id="sub"></span>
+  <span class="sp"></span>
+  <label class="lbl">Example start position</label>
+  <div class="seg" id="exsel"></div>
+  <button class="btn" id="fit">Fit all</button>
+  <div class="seg"><button id="zout" title="zoom out">−</button><button id="zin" title="zoom in">+</button></div>
+  <button class="btn" id="tour">Walk the pipeline</button>
+</header>
+
+<div id="viewport"><div id="world"><svg id="edges"></svg></div></div>
+<div id="minimap"></div>
+<div class="hint"><b>Explore:</b> scroll to zoom, drag to pan, double-click a block's title to fly to it, click any picture to
+open it full size, use the buttons under a block to unfold its parameters and architecture.</div>
+<div id="lb"><button class="close">×</button><img alt=""><div class="cap2"></div></div>
+
+<script>
+window.DATA=/*__DATA__*/null;
+</script>
+<script>
+"use strict";
+const D = window.DATA;
+const S = {ex: D.order[0], pop: null, view: {x: 0, y: 0, k: 0.3}};
+const $ = (s, r = document) => r.querySelector(s);
+const world = $("#world"), vp = $("#viewport"), svg = $("#edges");
+const E = () => D.examples[S.ex];
+const fmtM = n => (n / 1e6).toFixed(2) + " M";
+const f = (v, n = 3) => (typeof v === "number" ? v.toFixed(n) : v);
+const sgn = (v, n = 3) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(n);
+const COL = {sensor: "#00897b", perception: "#1e63d8", decision: "#7b3fc9", policy: "#e8741a", actuator: "#2e9d4f", training: "#6b7785"};
+const cfg = D.config, g = cfg.grasp || {}, tr = cfg.trigger, cl = cfg.classifier;
+const T = (k, tip, v) => `<tr><td${tip ? ` data-tip="${tip.replace(/"/g, "&quot;")}"` : ""}>${k}</td><td>${v}</td></tr>`;
+const img = (k, alt = "") => `<img class="zoomable" src="${k}" alt="${alt}">`;
+const P = (...rows) => `<table class="p">${rows.join("")}</table>`;
+const IO = (ins, outs) => `<div class="io">${ins.map(t => `<span class="in">in · ${t}</span>`).join("")}${outs.map(t => `<span class="out">out · ${t}</span>`).join("")}</div>`;
+
+/* ---------------------------------------------------------------- architecture drawings (all from real numbers) */
+function svgYolo() {
+  const sh = D.yolo.shapes, W = 1500, H = 560, x0 = 30, bw = 50, gap = 12;
+  const col = {Conv: "#7aa7f0", C3k2: "#1e63d8", SPPF: "#7b3fc9", C2PSA: "#7b3fc9", Upsample: "#9aa6b8", Concat: "#e8a13a", Detect: "#2e9d4f"};
+  const px = i => x0 + i * (bw + gap + 2);
+  const base = 330;
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%">`;
+  const grp = (a, b, label) => {
+    s += `<rect x="${px(a) - 6}" y="46" width="${px(b) - px(a) + bw + 12}" height="${base + 70}" rx="14" fill="none" stroke="#c9d1dc" stroke-dasharray="6 6"/>`
+       + `<text x="${px(a)}" y="36" font-size="22" font-weight="700" fill="#5d6b7e">${label}</text>`;
+  };
+  grp(0, 10, "Backbone: finds features (convolutions)");
+  grp(11, 22, "Neck: mixes coarse and fine features");
+  grp(23, 23, "Head");
+  const hOf = o => Math.max(16, Math.sqrt(o.h) * 9.5);
+  sh.forEach(o => {
+    if (o.type === "Detect") return;
+    const h = hOf(o), x = px(o.i), cw = Math.max(18, Math.min(bw, 10 + o.c / 7));
+    const fill = col[o.type] || "#888";
+    s += `<rect x="${x}" y="${base - h}" width="${bw}" height="${h}" rx="6" fill="${fill}" opacity=".9"/>`
+       + `<text x="${x + bw / 2}" y="${base + 22}" text-anchor="middle" font-size="14" font-weight="600" fill="#1b2330">${o.type}</text>`
+       + `<text x="${x + bw / 2}" y="${base + 40}" text-anchor="middle" font-size="13" fill="#5d6b7e">${o.c}</text>`
+       + `<text x="${x + bw / 2}" y="${base + 56}" text-anchor="middle" font-size="12" fill="#8a96a8">${o.h}²</text>`;
+  });
+  const det = sh.find(o => o.type === "Detect");
+  s += `<rect x="${px(23)}" y="${base - 110}" width="${bw + 26}" height="110" rx="8" fill="${col.Detect}"/>`
+     + `<text x="${px(23) + (bw + 26) / 2}" y="${base - 40}" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">Detect</text>`;
+  // skip connections: where a stage is fed from further back than the previous one
+  sh.forEach(o => (o.from || []).forEach(src => {
+    const from = src === -1 ? o.i - 1 : src;
+    if (from === o.i - 1) return;
+    const a = px(from) + bw / 2, b = px(o.i) + bw / 2, y = o.type === "Detect" ? base - 50 : base - hOf(sh[from]) - 8;
+    const top = 86 + (o.type === "Detect" ? (from - 16) * 9 : (o.i % 2) * 22);
+    s += `<path d="M${a} ${base - hOf(sh[from])} C ${a} ${top}, ${b} ${top}, ${b} ${o.type === "Detect" ? base - 110 : base - hOf(o)}" fill="none" stroke="${o.type === "Detect" ? "#2e9d4f" : "#e8a13a"}" stroke-width="2.4" opacity=".75"/>`;
+  }));
+  s += `<text x="${x0}" y="${H - 54}" font-size="17" fill="#1b2330">Each bar is one stage: its height is the picture size (640 → 320 → 160 → 80 → 40 → 20 px), the number under its name is the channels (feature maps), under that the size.</text>`
+     + `<text x="${x0}" y="${H - 28}" font-size="17" fill="#5d6b7e">Orange curves are skip connections; green: the three scales (80², 40², 20²) the head reads to place boxes of small, medium and large items. ${fmtM(D.yolo.params)} parameters, ${D.yolo.gflops} GFLOPs per 640×640 picture.</text>`;
+  return s + `</svg>`;
+}
+
+function svgDino() {
+  const d = D.dino, W = 1500, H = 520;
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%"><defs><marker id="ah" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5d6b7e"/></marker></defs>`;
+  // crop with patch grid
+  s += `<image href="${E().images.dinoin}" x="20" y="70" width="224" height="224"/>`;
+  for (let i = 0; i <= d.grid; i++) {
+    const p = 20 + i * 224 / d.grid;
+    s += `<line x1="${p}" y1="70" x2="${p}" y2="294" stroke="#fff" stroke-opacity=".55"/><line x1="20" y1="${70 + i * 224 / d.grid}" x2="244" y2="${70 + i * 224 / d.grid}" stroke="#fff" stroke-opacity=".55"/>`;
+  }
+  s += `<text x="20" y="318" font-size="17" font-weight="600">crop resized to 224×224</text><text x="20" y="340" font-size="15" fill="#5d6b7e">cut into ${d.grid}×${d.grid} = ${d.grid * d.grid} patches of ${d.patch}×${d.patch} px</text>`;
+  s += `<path d="M252 182 H300" stroke="#5d6b7e" stroke-width="3" marker-end="url(#ah)"/>`;
+  // tokens
+  s += `<rect x="306" y="70" width="150" height="224" rx="10" fill="#eaf2ff" stroke="#9ec0f3"/>`
+     + `<text x="381" y="96" text-anchor="middle" font-size="18" font-weight="700">tokens</text>`;
+  const toks = [["CLS", "#7b3fc9"], ["reg ×" + d.registers, "#9aa6b8"], ["patch ×" + d.grid * d.grid, "#1e63d8"]];
+  toks.forEach((t, i) => s += `<rect x="322" y="${112 + i * 50}" width="118" height="38" rx="7" fill="${t[1]}"/><text x="381" y="${137 + i * 50}" text-anchor="middle" font-size="16" fill="#fff" font-weight="600">${t[0]}</text>`);
+  s += `<text x="381" y="282" text-anchor="middle" font-size="14" fill="#5d6b7e">${d.tokens} × ${d.hidden}</text>`;
+  s += `<path d="M462 182 H494" stroke="#5d6b7e" stroke-width="3" marker-end="url(#ah)"/>`;
+  // blocks
+  const bx = [500, 672, 890];
+  bx.forEach((x, i) => {
+    s += `<rect x="${x}" y="50" width="170" height="270" rx="12" fill="#fff" stroke="#1e63d8" stroke-width="2"/>`
+       + `<text x="${x + 85}" y="76" text-anchor="middle" font-size="17" font-weight="700" fill="#1e63d8">block ${i === 2 ? d.layers : i + 1}</text>`;
+    const parts = [["LayerNorm", "#e9edf3"], [`self-attention · ${d.heads} heads`, "#cfe0fb"], ["+ residual", "#fff"], ["LayerNorm", "#e9edf3"], [`MLP ${d.hidden}→${d.hidden * 4}→${d.hidden}`, "#ffe3c4"], ["+ residual", "#fff"]];
+    parts.forEach((p, j) => s += `<rect x="${x + 12}" y="${88 + j * 38}" width="146" height="31" rx="6" fill="${p[1]}" stroke="#c9d1dc"/><text x="${x + 85}" y="${109 + j * 38}" text-anchor="middle" font-size="14" fill="#1b2330">${p[0]}</text>`);
+  });
+  s += `<text x="866" y="196" text-anchor="middle" font-size="34" fill="#8a96a8">⋯</text>`;
+  s += `<text x="560" y="342" font-size="17" fill="#5d6b7e">${d.layers} identical blocks, ${fmtM(d.params)} parameters, never trained by us (frozen DINOv3 ViT-B/16)</text>`;
+  s += `<path d="M1066 182 H1110" stroke="#5d6b7e" stroke-width="3" marker-end="url(#ah)"/>`;
+  s += `<rect x="1116" y="104" width="170" height="156" rx="12" fill="#eaf8ee" stroke="#a9dcb8"/>`
+     + `<text x="1201" y="134" text-anchor="middle" font-size="17" font-weight="700">mean of the</text><text x="1201" y="156" text-anchor="middle" font-size="17" font-weight="700">${d.grid * d.grid} patch tokens</text>`
+     + `<text x="1201" y="190" text-anchor="middle" font-size="15" fill="#5d6b7e">(no CLS, no registers)</text><text x="1201" y="222" text-anchor="middle" font-size="15" fill="#5d6b7e">then length 1</text>`;
+  s += `<path d="M1292 182 H1322" stroke="#5d6b7e" stroke-width="3" marker-end="url(#ah)"/>`;
+  s += `<rect x="1328" y="94" width="150" height="176" rx="12" fill="#f4eefc" stroke="#cdb4ee"/>`
+     + `<text x="1403" y="124" text-anchor="middle" font-size="17" font-weight="700">embedding</text><text x="1403" y="148" text-anchor="middle" font-size="16" class="mono">${d.hidden} numbers</text>`
+     + `<text x="1403" y="186" text-anchor="middle" font-size="14" fill="#5d6b7e">cosine distance to</text><text x="1403" y="206" text-anchor="middle" font-size="14" fill="#5d6b7e">${d.gallery_size} gallery vectors,</text><text x="1403" y="226" text-anchor="middle" font-size="14" fill="#5d6b7e">mean of the k=${cl.k}</text><text x="1403" y="246" text-anchor="middle" font-size="14" fill="#5d6b7e">nearest per class</text>`;
+  s += `<text x="20" y="${H - 120}" font-size="19" font-weight="700">What the model "sees": the 196 patch tokens of this crop, reduced to 3 numbers each (PCA) and shown as colour</text>`;
+  s += `<image href="${E().images.pca}" x="20" y="${H - 100}" width="96" height="96" style="image-rendering:pixelated"/>`
+     + `<text x="132" y="${H - 66}" font-size="17" fill="#5d6b7e">Patches with the same colour are alike to the network: the item and the tray separate without anyone</text>`
+     + `<text x="132" y="${H - 42}" font-size="17" fill="#5d6b7e">teaching it what a can is. The gallery then tells which known objects the item is closest to.</text>`;
+  return s + `</svg>`;
+}
+
+function svgAct() {
+  const a = D.act, W = 1560, H = 640;
+  const box = (x, y, w, h, fill, stroke, t1, t2, tc = "#1b2330") =>
+    `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`
+    + `<text x="${x + w / 2}" y="${y + h / 2 - (t2 ? 4 : -6)}" text-anchor="middle" font-size="18" font-weight="700" fill="${tc}">${t1}</text>`
+    + (t2 ? `<text x="${x + w / 2}" y="${y + h / 2 + 18}" text-anchor="middle" font-size="14" fill="#5d6b7e">${t2}</text>` : "");
+  const arrow = (d, c = "#5d6b7e") => `<path d="${d}" fill="none" stroke="${c}" stroke-width="3" marker-end="url(#ah2)"/>`;
+  const gh = a.dino_h / 16, gw = a.dino_w / 16, tokPerCam = gh * gw;
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%"><defs><marker id="ah2" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5d6b7e"/></marker></defs>`;
+  // inputs
+  s += box(10, 40, 210, 70, "#e6f5f3", "#00897b", "front image", "3×480×640");
+  s += box(10, 140, 210, 70, "#e6f5f3", "#00897b", "wrist image", "3×360×640");
+  s += box(10, 250, 210, 70, "#fff", "#1e63d8", "joint state", "8: 6 positions + gripper");
+  s += box(10, 350, 210, 76, "#fff1e0", "#e8741a", "item position (v2)", "dx, dy, w, h from the YOLO box");
+  s += `<text x="10" y="460" font-size="14" fill="#5d6b7e">dx, dy: item centre − drop-mechanism centre,</text><text x="10" y="478" font-size="14" fill="#5d6b7e">w, h: box size; all ÷ half the image (item_box.py)</text>`;
+  s += box(10, 520, 210, 70, "#f3f5f8", "#9aa6b8", "latent z", "32 · zero at run time");
+  // dino
+  s += box(260, 60, 190, 130, "#eaf2ff", "#1e63d8", "DINOv3 ViT-S/16", `frozen · ${fmtM(a.dino)}`);
+  s += `<text x="355" y="168" text-anchor="middle" font-size="13" fill="#5d6b7e">each image → ${a.dino_h}×${a.dino_w}</text>`;
+  s += arrow("M222 75 H256") + arrow("M222 175 H240 V150 H256");
+  s += `<path d="M450 125 H490" stroke="#5d6b7e" stroke-width="3" marker-end="url(#ah2)" fill="none"/>`;
+  s += box(494, 70, 170, 110, "#f4f7fd", "#9ec0f3", `${gh}×${gw} grid`, `${tokPerCam} tokens × 2 cameras`);
+  s += `<text x="579" y="200" text-anchor="middle" font-size="13" fill="#5d6b7e">384 → ${a.dim_model} (1×1 conv)</text>`;
+  // linear projections
+  s += box(260, 240, 190, 64, "#fff", "#c9d1dc", `Linear → ${a.dim_model}`, "state token");
+  s += box(260, 340, 190, 64, "#fff1e0", "#e8741a", `Linear → ${a.dim_model}`, "item-position token");
+  s += box(260, 520, 190, 64, "#f3f5f8", "#c9d1dc", `Linear → ${a.dim_model}`, "latent token");
+  s += arrow("M222 285 H256") + arrow("M222 388 H256") + arrow("M222 555 H256");
+  // token stack
+  const tokens = tokPerCam * 2 + 3;
+  s += `<rect x="720" y="60" width="150" height="520" rx="14" fill="#fff8ee" stroke="#e8741a" stroke-width="2"/>`
+     + `<text x="795" y="86" text-anchor="middle" font-size="18" font-weight="700" fill="#e8741a">${tokens} tokens</text>`
+     + `<text x="795" y="106" text-anchor="middle" font-size="13" fill="#5d6b7e">each ${a.dim_model} numbers</text>`;
+  [["latent", "#9aa6b8", 1], ["state", "#1e63d8", 1], ["item", "#e8741a", 1], ["front", "#00897b", 8], ["wrist", "#00897b", 8]].forEach((t, i) => {
+    const y = [124, 160, 196, 236, 370][i], h = t[2] === 1 ? 30 : 120;
+    s += `<rect x="740" y="${y}" width="110" height="${h}" rx="6" fill="${t[1]}" opacity=".85"/><text x="795" y="${y + h / 2 + 6}" text-anchor="middle" font-size="15" font-weight="600" fill="#fff">${t[0]}${t[2] > 1 ? " ×" + tokPerCam : ""}</text>`;
+  });
+  s += `<text x="795" y="530" text-anchor="middle" font-size="13" fill="#5d6b7e">+ position</text><text x="795" y="548" text-anchor="middle" font-size="13" fill="#5d6b7e">embeddings</text>`;
+  s += arrow("M666 125 H716") + arrow("M452 272 H700 V250 H736", "#c9d1dc") + arrow("M452 372 H700 V215 H736", "#e8741a") + arrow("M452 552 H690 V142 H736", "#c9d1dc");
+  // transformer
+  s += `<path d="M872 320 H916" stroke="#5d6b7e" stroke-width="3" marker-end="url(#ah2)" fill="none"/>`;
+  s += `<rect x="920" y="60" width="270" height="520" rx="14" fill="#fff" stroke="#e8741a" stroke-width="2"/><text x="1055" y="88" text-anchor="middle" font-size="20" font-weight="700" fill="#e8741a">Transformer encoder</text>`;
+  for (let i = 0; i < a.encoder_layers; i++) s += `<rect x="940" y="${106 + i * 112}" width="230" height="98" rx="10" fill="#fff4e6" stroke="#f3c48f"/>`
+     + `<text x="1055" y="${134 + i * 112}" text-anchor="middle" font-size="16" font-weight="600">layer ${i + 1} of ${a.encoder_layers}</text>`
+     + `<text x="1055" y="${156 + i * 112}" text-anchor="middle" font-size="14" fill="#5d6b7e">self-attention, ${a.heads} heads</text>`
+     + `<text x="1055" y="${176 + i * 112}" text-anchor="middle" font-size="14" fill="#5d6b7e">feed-forward ${a.dim_model}→${a.ffn}→${a.dim_model}</text>`;
+  s += `<path d="M1192 320 H1236" stroke="#5d6b7e" stroke-width="3" marker-end="url(#ah2)" fill="none"/>`;
+  s += `<rect x="1240" y="150" width="150" height="372" rx="14" fill="#fff" stroke="#e8741a" stroke-width="2"/><text x="1315" y="178" text-anchor="middle" font-size="18" font-weight="700" fill="#e8741a">Decoder</text>`
+     + `<text x="1315" y="204" text-anchor="middle" font-size="14" fill="#5d6b7e">${a.decoder_layers} layer</text>`
+     + `<text x="1315" y="226" text-anchor="middle" font-size="14" fill="#5d6b7e">${a.chunk} learned</text><text x="1315" y="244" text-anchor="middle" font-size="14" fill="#5d6b7e">queries: one per</text><text x="1315" y="262" text-anchor="middle" font-size="14" fill="#5d6b7e">future step</text>`;
+  for (let i = 0; i < 9; i++) s += `<rect x="1262" y="${284 + i * 22}" width="106" height="16" rx="4" fill="#f3c48f"/>`;
+  s += `<text x="1315" y="${284 + 9 * 22 + 14}" text-anchor="middle" font-size="13" fill="#5d6b7e">… ${a.chunk} rows</text>`;
+  s += `<path d="M1392 320 H1430" stroke="#5d6b7e" stroke-width="3" marker-end="url(#ah2)" fill="none"/>`;
+  s += box(1434, 220, 118, 200, "#eaf8ee", "#2e9d4f", `${a.chunk} × 6`, "joint targets");
+  s += `<text x="1493" y="448" text-anchor="middle" font-size="13" fill="#5d6b7e">only the first is sent;</text><text x="1493" y="466" text-anchor="middle" font-size="13" fill="#5d6b7e">temporal ensembling</text><text x="1493" y="484" text-anchor="middle" font-size="13" fill="#5d6b7e">(${a.ensemble}) blends the</text><text x="1493" y="502" text-anchor="middle" font-size="13" fill="#5d6b7e">overlapping plans</text>`;
+  s += `<text x="260" y="606" font-size="16" fill="#5d6b7e">Trainable ${fmtM(a.trainable)} · frozen DINO-S ${fmtM(a.dino)} · total ${fmtM(a.total)}. Positional embeddings: 1-D for the vector tokens, 2-D sine for the image grids.</text><text x="260" y="630" font-size="16" fill="#5d6b7e">Training also runs a ${a.vae_layers}-layer VAE encoder over the state and the true future actions to get z (KL weight 10); at run time z is zero.</text>`;
+  return s + `</svg>`;
+}
+
+function svgStates() {
+  const nodes = {WAIT: [60, 50], SETTLE: [210, 50], CLASSIFY: [360, 50], HOVER: [510, 50], GRASP: [660, 50],
+    DROP: [360, 190], HOME: [210, 190], RELEASE: [510, 190], CARRY: [660, 190], RECOVER: [810, 190]};
+  const colr = {WAIT: "#6b7785", SETTLE: "#6b7785", CLASSIFY: "#1e63d8", HOVER: "#7b3fc9", GRASP: "#e8741a", CARRY: "#2e9d4f", RELEASE: "#2e9d4f", HOME: "#7b3fc9", DROP: "#2e9d4f", RECOVER: "#c0392b"};
+  const e = [["WAIT", "SETTLE"], ["SETTLE", "CLASSIFY"], ["CLASSIFY", "HOVER"], ["HOVER", "GRASP"], ["GRASP", "CARRY"], ["CARRY", "RELEASE"], ["RELEASE", "HOME"], ["CLASSIFY", "DROP"], ["DROP", "HOME"], ["GRASP", "RECOVER"]];
+  let s = `<svg viewBox="0 0 910 290" width="100%"><defs><marker id="ah3" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9z" fill="#5d6b7e"/></marker></defs>`;
+  e.forEach(([a, b]) => {
+    const A = nodes[a], B = nodes[b];
+    let [x1, y1, x2, y2] = [A[0], A[1], B[0], B[1]];
+    const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy);
+    x1 += dx / L * 50; y1 += dy / L * 24; x2 -= dx / L * 50; y2 -= dy / L * 24;
+    s += `<path d="M${x1} ${y1} L${x2} ${y2}" stroke="#5d6b7e" stroke-width="2.4" marker-end="url(#ah3)" ${a === "GRASP" && b === "RECOVER" || b === "HOME" && a === "RECOVER" ? 'stroke-dasharray="6 5"' : ""}/>`;
+  });
+  s += `<path d="M810 214 C 810 276 210 276 210 218" fill="none" stroke="#5d6b7e" stroke-width="2.4" stroke-dasharray="6 5" marker-end="url(#ah3)"/>`;
+  s += `<path d="M160 214 C 120 250 60 250 30 74" fill="none" stroke="#5d6b7e" stroke-width="2.4" marker-end="url(#ah3)"/>`;
+  Object.entries(nodes).forEach(([k, [x, y]]) => s += `<rect x="${x - 50}" y="${y - 24}" width="100" height="48" rx="12" fill="${colr[k]}"/><text x="${x}" y="${y + 6}" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">${k}</text>`);
+  s += `<text x="395" y="150" font-size="13" fill="#5d6b7e">other / unsure</text><text x="758" y="122" font-size="14" fill="#c0392b">jam</text><text x="500" y="268" font-size="13" fill="#5d6b7e">recovered: gripper opened, arm up, retry</text>`;
+  return s + `</svg>`;
+}
+
+/* ---------------------------------------------------------------- blocks */
+const WID = 640;
+const BLOCKS = [
+ {id: "front", x: 0, y: 0, kind: "sensor", tag: "Sensor", title: "Front camera", sub: "looks down on the tray",
+  body: () => `<figure class="fig">${img(E().images.home)}<figcaption><b>640 × 480 RGB, 30 fps</b>: what it sees with an item on the tray and the arm at home. This real frame goes to the tray detector and to YOLO.</figcaption></figure>`
+    + IO([], ["frame 640×480×3 @30 fps"])
+    + P(T("Camera", "", "Logitech C270 (USB 046d:0825)"), T("Capture", "The sensor is read in its full field-of-view mode and scaled down, so 640×480 is the same wide view the models always saw.", "800×600 MJPG → 640×480"),
+        T("Rate", "", "30 fps (dynamic frame rate off)"), T("Exposure / white balance", "Fixed values matching what auto mode picks, so images look the same on every laptop and session.", "locked (tune_cameras.sh)"),
+        T("Mount", "It hangs upside down above the box. Frames are used as delivered; the panels turn the picture round for people.", "above the tray, turned 180°")),
+  pops: [{key: "hover", label: "Same camera at hover", html: () => `<h3>The front camera once the arm is above the item</h3><p>ACT's front image is taken from the same camera while the arm hovers: the gripper and the item are both in view.</p><div style="max-width:900px">${img(E().images.front)}</div>`}]},
+ {id: "wrist", x: 0, y: 1250, kind: "sensor", tag: "Sensor", title: "Wrist camera", sub: "sits on the gripper, sees the jaws and the item",
+  body: () => `<figure class="fig">${img(E().images.wrist)}<figcaption><b>640 × 360 RGB, 30 fps</b>: the view from the gripper at hover: both jaws, and the item below. Only ACT uses it.</figcaption></figure>`
+    + IO([], ["frame 640×360×3 @30 fps"])
+    + P(T("Camera", "", "SEMIC USB camera (Alpha Imaging)"), T("Capture", "Its 640×360 mode already is its full 16:9 view, and has lower latency than 1280×720.", "640×360 MJPG"), T("Rate", "", "30 fps"), T("Mount", "", "on the gripper, looking between the fingers"))},
+ {id: "tray", x: 1000, y: -1060, kind: "perception", tag: "Perception · trigger", title: "Tray-change detector", sub: "is there something new on the tray, and is it still?",
+  body: () => `<div class="row"><figure class="fig" style="flex:3">${img(E().images.change)}<figcaption>Orange: the 4×4-pixel cells that differ from the empty tray. <b>${E().tray_change.cells} cells</b> changed.</figcaption></figure>`
+    + `<figure class="fig" style="flex:2">${img(D.shared.empty)}<figcaption>The empty-tray reference</figcaption></figure></div>`
+    + IO(["front frames", "empty-tray photo"], ["item present and still", "change box"])
+    + P(T("Reference", "Taken once the doors have emptied the tray and the arm is home.", "photo of the empty tray"), T("Region", "Only this part of the image is compared; the door openings left and right are not part of the tray.", `<span class="mono">${tr.tray_region.join(", ")}</span>`),
+        T("Colour change", "A 4×4-pixel cell counts as changed when a colour channel differs by more than this (0-255), after the overall light change is taken off.", `> ${tr.item_diff}`),
+        T("Texture", "New edges where the empty tray had none count too: a clear bottle barely changes colour but its ribs do.", "new edges count"),
+        T("Settled", "The scene must stop changing for this long, so a hand or a rocking can is not classified.", `${tr.settle_s} s (gives up after ${tr.settle_timeout_s} s)`),
+        T("Still", "Share of cells changed between consecutive frames below which the scene is still.", `< ${tr.still_fraction * 100}%`)),
+  pops: [{key: "more", label: "How it decides", html: () => `<h3>WAIT → SETTLE → CLASSIFY</h3><p>While the arm is home the detector compares every frame with the empty-tray photo. When enough cells differ (${tr.occupied_fraction * 100}% of the tray) an item has arrived (state <b>WAIT</b> ends). It then waits until the picture stops changing for ${tr.settle_s} s (<b>SETTLE</b>): small oscillations of a round can are ignored. YOLO also looks every ${tr.yolo_every_n}th frame, so a detection triggers it too.</p><p>The change box is independent of any detector, and a YOLO box that does not overlap what changed is dropped (YOLO takes the dark arm for an item). Then six settled frames are used for the classification.</p>`}]},
+ {id: "yolo", x: 1000, y: 0, kind: "perception", tag: "Model · detector", title: "YOLO26n", sub: "finds the item: where is it and how big",
+  body: () => `<figure class="fig">${img(E().images.yolo)}<figcaption>YOLO's box on the front frame: <b class="mono">item ${E().yolo.boxes[0].conf}</b>, x ${E().yolo.boxes[0].box.map(v => Math.round(v)).join(", ")} px.</figcaption></figure>`
+    + IO(["front frame 640×480"], ["boxes x0 y0 x1 y1 (px) + confidence"])
+    + P(T("Model", "", `Ultralytics YOLO26 nano · <span class="mono">${D.yolo.name.split("/")[1]}</span>`), T("Parameters", "Learned numbers in the network.", `<b>${fmtM(D.yolo.params)}</b> · ${D.yolo.gflops} GFLOPs / picture`),
+        T("Input", "The picture is padded to a square before the network.", "640 (letterboxed)"), T("Classes", "YOLO only finds boxes. What the item is comes from DINO.", "1: <span class='mono'>item</span>"),
+        T("Confidence", "Boxes below this are dropped.", `≥ ${cfg.detector.conf}`), T("Training frames", "Labelled front frames recorded so far.", `v1: ${D.dataset.yolo_frames_v1} · v2: ${D.dataset.yolo_frames_v2}`),
+        T("Started from", "", "a Kaggle garbage detector, fine-tuned on our frames")),
+  pops: [{key: "arch", label: "Architecture", html: () => `<h3>YOLO26n: ${D.yolo.shapes.length} stages, ${D.yolo.layers} modules</h3>${svgYolo()}`}]},
+ {id: "dino", x: 2000, y: 0, kind: "perception", tag: "Model · classifier", title: "DINOv3 + gallery", sub: "metal, plastic or other?",
+  body: () => {
+    const dd = E().dino.decision, ds = dd.distances, max = Math.max(...Object.values(ds), cl.max_distance) * 1.08;
+    const bar = k => `<div class="bar"><span class="n">${k}</span><div class="track"><div class="fill" style="width:${ds[k] / max * 100}%;background:${k === dd.cls ? "#2e9d4f" : "#9aa6b8"}"></div><div class="thr" style="left:${cl.max_distance / max * 100}%"></div></div><span class="v">${ds[k].toFixed(3)}</span></div>`;
+    return `<div class="row"><figure class="fig" style="flex:1">${img(E().images.crop)}<figcaption>crop ${E().crop_size.join("×")}</figcaption></figure><figure class="fig" style="flex:1">${img(E().images.dinoin)}<figcaption>model input 224×224</figcaption></figure><figure class="fig" style="flex:1">${img(E().images.pca)}<figcaption>what DINO sees (PCA)</figcaption></figure></div>`
+      + `<div class="bars">${["metal", "plastic", "other"].map(bar).join("")}<div class="cap">Distance to the nearest ${cl.k} gallery vectors of each class (lower is closer; red line: <span class="mono">max_distance</span> ${cl.max_distance}).</div></div>`
+      + `<div class="chips"><span class="chip hi">decision: ${dd.cls} · ${dd.reason}</span></div>`
+      + IO(["crop of the YOLO box (+15 % margin)"], ["class: metal / plastic / other", "distances"])
+      + P(T("Backbone", "A self-supervised vision transformer: it was never taught our classes, it only turns a picture into 768 numbers that are close for similar things.", `<span class="mono">dinov3-vitb16</span> · <b>${fmtM(D.dino.params)}</b> params · frozen`),
+          T("Input", "The crop is resized to 224×224.", "224×224, 16-px patches"), T("Embedding", "Mean of the patch tokens, normalised to length 1.", `${D.dino.hidden} numbers`),
+          T("Gallery", "Embeddings of crops of known objects. Adding an object means adding crops, no training.", `${D.dino.gallery_size} vectors · ${D.dino.gallery_groups} objects`), T("Rule", "Nearest k per class; if the best is farther than max_distance, or metal vs plastic are closer than min_margin, the item is sent to 'other' (the safe bin).", `k ${cl.k} · max ${cl.max_distance} · margin ${cl.min_margin}`));
+  },
+  pops: [{key: "arch", label: "Architecture", html: () => `<h3>DINOv3 ViT-B/16: from crop to embedding</h3>${svgDino()}`},
+         {key: "nn", label: "Nearest gallery items", html: () => `<h3>The closest known crops</h3><table class="p" style="max-width:760px"><tr><td><b>class</b></td><td><b>object</b></td><td><b>distance</b></td></tr>${E().dino.neighbours.map(n => `<tr><td style="width:120px">${n.label}</td><td>${n.group.split("/")[1]}</td><td class="mono">${n.distance}</td></tr>`).join("")}</table><p class="cap">The gallery holds ${D.dino.gallery_size} crops: ${Object.entries(D.dino.gallery_classes).map(([k, v]) => k + " " + v).join(", ")}. Test objects are never in it.</p>`}]},
+ {id: "plan", x: 3000, y: 0, kind: "decision", tag: "Logic", title: "Pipeline state machine", sub: "decides, sequences the moves, keeps it safe",
+  body: () => `<figure class="fig" style="background:#fff">${svgStates()}<figcaption>The states of one item. Solid: the normal path; dashed: a jam (the arm lets go, goes up and retries).</figcaption></figure>`
+    + `<div class="chips"><span class="chip hi">${E().dino.decision.cls}</span><span class="chip">→ ${E().dino.decision.cls}_bin</span><span class="chip ora">target box ${E().relative.box.map(Math.round).join(", ")}</span></div>`
+    + IO(["class", "item box", "grasp status", "trigger"], ["joint targets", "start / stop ACT", "door command"])
+    + P(T("Hover", "The pose above the tray the grasp starts from, gripper nearly closed (as in the demos).", `<span class="mono">shoulder_lift ${D.poses.hover["shoulder_lift.pos"]}°, elbow ${D.poses.hover["elbow_flex.pos"]}°</span>`),
+        T("Grasp timeout", "", `${g.timeout_s} s per attempt`), T("Attempts", "After this many failures an item is left to the doors (mixed bin).", `${g.max_attempts} per item`),
+        T("Speed", "Scripted moves; ACT's own motion follows the model.", `${cfg.motion.speed_deg_s}°/s max`), T("Bins", "", "metal → left bin, plastic → right bin, other → doors")),
+  pops: [{key: "poses", label: "Named poses", html: () => `<h3>The poses the scripted moves go between</h3><div class="row"><div style="flex:1"><table class="p"><tr><td><b>pose</b></td>${["pan", "lift", "elbow", "wrist flex", "roll", "grip"].map(j => `<td><b>${j}</b></td>`).join("")}</tr>${Object.entries(D.poses).map(([k, p]) => `<tr><td>${k}</td>${Object.values(p).map(v => `<td class="mono">${v}</td>`).join("")}</tr>`).join("")}</table></div><div style="flex:1">${img(D.shared.workspace)}</div></div>`},
+         {key: "rules", label: "How it decides", html: () => `<h3>The rules around the grasp</h3><p><b>Grasp check.</b> Success needs the arm lifted ${g.lift_deg}° while the gripper is blocked ≥ ${g.blocked_deg}° above closed and still for ${g.hold_s} s. A gripper closed to ≤ ${g.closed_deg}° for ${g.closed_hold_s} s is a <i>maybe</i> (thin items): the arm carries it and checks the tray afterwards.</p><p><b>Timeout.</b> If the gripper is shut on something at the timeout it carries on instead of letting go mid-air. <b>Jam.</b> If the arm is blocked while carrying, it opens the gripper, goes up and retries; the third jam in a row stops the run.</p><p><b>Sorting.</b> metal / plastic go to their bin pose with the item in the gripper; <i>other</i> and unsure items are dropped by the doors into the mixed bin.</p>`}]},
+ {id: "doors", x: 4000, y: 0, kind: "actuator", tag: "Actuator", title: "Drop mechanism and bins", sub: "two doors under the tray, three bins",
+  body: () => `<figure class="fig">${img(D.shared.workspace_labeled)}<figcaption>The box: trash entry and tray with the drop-down doors in the middle, the metal bin on the left, the plastic bin on the right.</figcaption></figure>`
+    + IO(["door command (open / close)", "bin poses"], ["item in the mixed bin"])
+    + P(T("Doors", "Two flaps that open the tray's floor; driven by an ESP32 over USB serial. They only open with the arm at home.", "ESP32 + 2 servos"), T("Mixed bin", "Everything that is not clearly metal or plastic, and items given up after 3 attempts.", "below the doors"),
+        T("Drop centre", "The centre of the two doors in the front image, measured from the four slits in an empty-tray photo. The position of the item is given to ACT relative to this point.", `<b class="mono">(${D.config.trigger.drop_center.join(", ")})</b> px`)),
+  pops: []},
+ {id: "act", x: 2000, y: 1250, kind: "policy", tag: "Model · policy", title: "ACT (act_dino)", sub: "from two images, the joints and the item position to the next 1.5 s of arm motion",
+  body: () => `<figure class="fig"><canvas id="actc" width="640" height="480"></canvas>`
+    + `<figcaption><b>The model's plan, drawn on the front camera.</b> The dot is where the gripper tip is planned to be, step by step (30 steps = 1 s); the trail fades with time. Size and colour of the ring: how open the gripper is.</figcaption></figure>`
+    + `<div style="display:flex;gap:12px;align-items:center"><button class="btn" id="actplay">⏸</button><input class="slider" id="actsl" type="range" min="0" max="${D.act.chunk - 1}" value="0"><span class="mono" id="actread" style="min-width:250px"></span></div>`
+    + `<div id="actjoints" style="margin-top:10px"></div>`
+    + `<span class="badge-note">v2 design, plan from the newest trained model (${D.act.name.split("/")[1].replace("setupv3_", "")}, v1: no item-position input yet). The v2 model is not trained: ${D.dataset.episodes} episodes so far.</span>`
+    + IO(["front 480×640", "wrist 360×640", "state 8", "item position 4 (v2)"], ["plan 45 × 6 joint targets"])
+    + P(T("Parameters", "Learned numbers: only ACT's own layers are trained; DINO stays as it was.", `<b>${fmtM(D.act.total)}</b> = ${fmtM(D.act.trainable)} trained + ${fmtM(D.act.dino)} frozen DINOv3-S/16`),
+        T("Chunk", "How many future steps one pass predicts.", `${D.act.chunk} steps = 1.5 s at 30 fps`), T("Execution", "A new plan every step; the command sent is the weighted mean of every plan that covers this step, which smooths the motion.", `1 step per pass · temporal ensembling ${D.act.ensemble}`),
+        T("Image path", "Each camera image goes through the frozen DINO ViT; its patch tokens are the image tokens.", `${D.act.dino_h}×${D.act.dino_w} → ${D.act.dino_h / 16 * D.act.dino_w / 16} tokens per camera`),
+        T("Transformer", "", `dim ${D.act.dim_model} · ${D.act.heads} heads · ${D.act.encoder_layers} enc + ${D.act.decoder_layers} dec layers`), T("Latent (VAE)", "Used at training to explain the demonstrator's style; zero when running.", `${D.act.latent}`),
+        T("Trained on", "", `v1: 83 episodes (17,968 frames), 50k steps, batch 8 · v2: ${D.dataset.episodes} episodes so far`)),
+  pops: [{key: "arch", label: "Architecture", html: () => `<h3>ACT with a DINO encoder, as v2 will be trained</h3>${svgAct()}`},
+         {key: "rel", label: "Item position input", html: () => {
+           const r = E().relative, f4 = r.features;
+           return `<h3>How the item's position reaches the model (v2)</h3><div class="row"><div style="flex:3">${img(E().images.rel)}</div><div style="flex:2;font-size:21px">`
+             + `<p>The dataset stores the raw numbers: the YOLO box and the drop-mechanism centre, in pixels. At training time, and again when the pipeline runs, they become:</p>`
+             + `<table class="p"><tr><td>box centre</td><td class="mono">(${((r.box[0] + r.box[2]) / 2).toFixed(1)}, ${((r.box[1] + r.box[3]) / 2).toFixed(1)}) px</td></tr><tr><td>drop centre</td><td class="mono">(${r.drop[0]}, ${r.drop[1]}) px</td></tr>`
+             + `<tr><td>dx = Δx ÷ 320</td><td class="mono"><b>${sgn(f4[0])}</b></td></tr><tr><td>dy = Δy ÷ 240</td><td class="mono"><b>${sgn(f4[1])}</b></td></tr><tr><td>w = width ÷ 320</td><td class="mono"><b>${f4[2].toFixed(3)}</b></td></tr><tr><td>h = height ÷ 240</td><td class="mono"><b>${f4[3].toFixed(3)}</b></td></tr></table>`
+             + `<p class="cap">ACT receives these four numbers as one more token next to the joint state and the two images. The box is found once at hover and kept for the whole grasp.</p></div></div>`;
+         }},
+         {key: "draw", label: "How the plan is drawn", html: () => `<h3>Drawing the plan on the camera</h3><p>ACT outputs joint angles, not pixels. To draw them, each of the 45 planned poses goes through the arm's forward kinematics (where the fingertips are, in cm) and then through a map from the table plane to the front image. That map is fitted on our recordings: at the lowest point of each of ${D.ground.n} demonstrations the fingertips are on the item, whose box centre is known; the fit is a total-least-squares affine map. Its typical error is about ${D.ground.median_px} px, most of it the demonstrator's own grasp offset, and points high above the tray are shifted by the camera's perspective. So treat the path as the <i>shape and direction</i> of the plan, not as exact pixels.</p>`}]},
+ {id: "arm", x: 3000, y: 1250, kind: "actuator", tag: "Actuator + sensor", title: "SO-101 follower arm", sub: "six joints, the only thing that moves",
+  body: () => `<figure class="fig">${img(D.shared.workspace)}<figcaption>The arm and its named poses in the box (forward kinematics of the real arm; <span class="mono">scripts/tools/draw_poses.py</span>).</figcaption></figure>`
+    + `<div class="cap" style="margin-bottom:4px"><b>State read at this example's start (what ACT gets):</b></div><div class="chips">${["pan", "lift", "elbow", "wrist flex", "roll", "gripper", "grip current", "grip load"].map((n, i) => `<span class="chip">${n} ${E().state[i]}</span>`).join("")}</div>`
+    + IO(["joint targets (°) 6", "gripper command"], ["state 8: positions, gripper current, load"])
+    + P(T("Arm", "", "SO-101, 6 degrees of freedom"), T("Servos", "Feetech smart servos report position, load and current over one serial bus.", "STS3215 ×6"), T("Positions", "Normalised by each arm's calibration: joints −1…1, gripper 0…1. The model's output is turned back into degrees with the leader arm's calibration.", "normalised −1…1"),
+        T("Limits", "The follower never moves faster or farther per step than this, whatever the model asks.", `${cfg.motion.speed_deg_s}°/s · 10° per step`), T("Safety", "A red button releases the torque of the follower.", "emergency stop")),
+  pops: []},
+ {id: "check", x: 4000, y: 1250, kind: "decision", tag: "Logic", title: "Grasp check", sub: "did the gripper really get the item?",
+  body: () => `<div class="chips"><span class="chip hi">blocked ≥ ${g.blocked_deg}°</span><span class="chip hi">lifted ≥ ${g.lift_deg}°</span><span class="chip hi">still ≤ 25°/s for ${g.hold_s} s</span><span class="chip ora">maybe: closed ≤ ${g.closed_deg}° for ${g.closed_hold_s} s</span></div>`
+    + `<p class="cap" style="font-size:18px"><b>Sure:</b> the fingers are held open by something (blocked), the arm is lifted from hover and still. <b>Maybe</b> (thin cans and bottles do not block the fingers): the fingers closed almost fully; the arm carries it and the tray is checked afterwards: fewer items and none at the old place means success.</p>`
+    + IO(["joint positions", "gripper load, current"], ["grasped · maybe · failed"])
+    + P(T("Gripper load", "Measured: a held thin item gives 52-96, an empty closed gripper 28-52: too close to decide on its own, so it is only logged.", "logged, not used to decide"), T("Twitch", "ACT is a little noisy and may twitch in the air; breaks shorter than this do not reset the timers.", `${g.twitch_s} s tolerance`),
+        T("On a miss", "Open, go back up, try again, up to the attempt limit.", "retry")),
+  pops: []},
+ {id: "rec", x: 0, y: 3000, kind: "training", tag: "Offline · data", title: "Recording demonstrations", sub: "a person guides the leader arm, the follower copies it",
+  body: () => `<figure class="fig">${img(D.shared.positions)}<figcaption>The start positions: the item is put at the chosen circle (stands) or line (lies). <b>${D.dataset.episodes} episodes so far</b> at ${D.dataset.positions.join(", ")}.</figcaption></figure>`
+    + IO(["leader arm (human)", "both cameras", "follower state"], ["episode: 30 fps frames"])
+    + P(T("Leader arm", "A second SO-101 the person moves; its joint angles are the actions the model learns to predict.", "SO-101, its gripper held at the start by a servo"), T("Start", "The demo always begins with the gripper almost closed, at the hover pose, the item at a chosen position.", "hover, gripper ≈ closed"),
+        T("Ends", "When the grasp check holds (lifted and blocked), on End, or after 20 s.", "grasp lifted"), T("Per frame", "", "2 images, 6 positions, 6 actions, current / load / temperature, item box, drop centre")),
+  pops: []},
+ {id: "data", x: 1000, y: 3000, kind: "training", tag: "Offline · dataset", title: "Dataset v2", sub: "cleany-ai/cleany_pick_v2 · cleany_pick_v2_items",
+  body: () => {
+    const max = Math.max(...D.dataset.per_episode), bars = D.dataset.per_episode.map((n, i) => `<div style="display:flex;align-items:center;gap:8px;font-size:15px"><span class="mono" style="width:56px;white-space:nowrap">ep ${i}</span><div style="height:12px;border-radius:5px;background:#6b7785;width:${n / max * 360}px"></div><span class="mono">${n}</span></div>`).join("");
+    return `<div class="cap" style="font-size:18px"><b>${D.dataset.episodes} episodes · ${D.dataset.frames} frames</b> · 30 fps · ${D.dataset.records} records</div>${bars}`
+      + P(T("Features", "", "state 8 · action 6 · front, wrist video"), T("Item position (raw)", "Stored raw, not relative: the model's input is worked out from them at training time.", "item box x0 y0 x1 y1 + drop centre (px)"), T("Extras", "Recorded for later experiments, not trained on.", "velocity, load, current, temperature, voltage, DINO embedding"),
+          T("Test objects", "Held-out objects are photographed at home at the same positions and never trained on.", "pictures only, kept local"));
+  }, pops: []},
+ {id: "train", x: 2000, y: 3000, kind: "training", tag: "Offline · training", title: "Training", sub: "three models, three different jobs",
+  body: () => P(T("YOLO", "Fine-tuned from a Kaggle detector on our labelled front frames.", `${D.dataset.yolo_frames_v1} (v1) + ${D.dataset.yolo_frames_v2} (v2) frames, one class`),
+      T("DINO gallery", "No training: crops of recorded items are embedded and stored.", `${D.dino.gallery_size} embeddings`), T("ACT", "50 000 steps, batch 8, image augmentation (brightness, hue, grayscale), no shifts: pixel position is the signal.", "demonstrations → plan"),
+      T("v2 recipe", "`train_act_dino.sh pick_v2` adds the item-position token.", "item box relative to the drop centre"))
+    + `<p class="cap" style="font-size:18px">Test objects never enter any of the three. Each model is named by its training date (<span class="mono">setupv3_…</span>, <span class="mono">…_v2_…</span> for dataset v2).</p>`
+    + `<div class="chips"><span class="chip">→ YOLO weights</span><span class="chip">→ DINO gallery</span><span class="chip">→ ACT weights</span></div>`, pops: []},
+];
+
+/* ---------------------------------------------------------------- edges: routes use measured block rectangles */
+const R = {};
+const EDGES = [
+ {from: "front", to: "yolo", path: r => [[r.front.r, r.front.y + 330], [r.yolo.x, r.yolo.y + 330]], badge: [r => (r.front.r + r.yolo.x) / 2, r => r.front.y + 330],
+  html: () => `${img(E().images.home)}<div class="t"><b>frame</b> 640×480×3, 30 fps</div>`, w: 300},
+ {from: "front", to: "tray", path: r => [[r.front.x + 320, r.front.y], [r.front.x + 320, r.tray.y + 330], [r.tray.x, r.tray.y + 330]], badge: [r => r.front.x + 320, r => r.tray.y + 560],
+  html: () => `${img(E().images.home)}<div class="t"><b>every frame</b> compared with the empty tray</div>`, w: 260},
+ {from: "tray", to: "plan", path: r => [[r.tray.r, r.tray.y + 330], [r.plan.x + 320, r.tray.y + 330], [r.plan.x + 320, r.plan.y]], badge: [r => (r.tray.r + r.plan.x + 320) / 2 + 200, r => r.tray.y + 330],
+  html: () => `<div class="t"><b>trigger</b><br>item present and still<br>(settled ${tr.settle_s} s)</div><div class="chips"><span class="chip ora">change box ${E().tray_change.box.map(Math.round).join(", ")}</span></div>`, small: true},
+ {from: "yolo", to: "dino", path: r => [[r.yolo.r, r.yolo.y + 330], [r.dino.x, r.dino.y + 330]], badge: [r => (r.yolo.r + r.dino.x) / 2, r => r.yolo.y + 330],
+  html: () => `${img(E().images.crop)}<div class="t"><b>crop</b> ${E().crop_size.join("×")} px<br>box + 15 % margin</div>`, w: 250},
+ {from: "dino", to: "plan", path: r => [[r.dino.r, r.dino.y + 330], [r.plan.x, r.plan.y + 330]], badge: [r => (r.dino.r + r.plan.x) / 2, r => r.dino.y + 330],
+  html: () => `<div class="t"><b>class</b></div><div class="chips"><span class="chip hi">${E().dino.decision.cls}</span></div><div class="t">distances<br>${Object.entries(E().dino.decision.distances).map(([k, v]) => `${k} ${v.toFixed(2)}`).join("<br>")}</div>`, small: true},
+ {from: "plan", to: "doors", path: r => [[r.plan.r, r.plan.y + 330], [r.doors.x, r.doors.y + 330]], badge: [r => (r.plan.r + r.doors.x) / 2, r => r.plan.y + 330],
+  html: () => `<div class="t"><b>door command</b><br>other / unsure:<br>open, close</div>`, small: true},
+ {from: "yolo", to: "act", path: r => [[r.yolo.x + 520, r.yolo.b], [r.yolo.x + 520, r.rb + 340], [r.act.x + 520, r.rb + 340], [r.act.x + 520, r.act.y]], badge: [r => r.yolo.x + 520 + 420, r => r.rb + 340],
+  html: () => `${img(E().images.rel)}<div class="t"><b>item position, relative to the drop centre</b></div><div class="chips"><span class="chip ora">dx ${sgn(E().relative.features[0])}</span><span class="chip ora">dy ${sgn(E().relative.features[1])}</span><span class="chip ora">w ${E().relative.features[2].toFixed(3)}</span><span class="chip ora">h ${E().relative.features[3].toFixed(3)}</span></div>`, w: 300},
+ {from: "front", to: "act", path: r => [[r.front.x + 560, r.front.b], [r.front.x + 560, r.rb + 640], [r.act.x + 150, r.rb + 640], [r.act.x + 150, r.act.y]], badge: [r => r.front.x + 560 + 420, r => r.rb + 640],
+  html: () => `${img(E().images.front)}<div class="t"><b>front frame at hover</b> 480×640×3</div>`, w: 260},
+ {from: "wrist", to: "act", path: r => [[r.wrist.r, r.wrist.y + 300], [r.act.x, r.wrist.y + 300]], badge: [r => (r.wrist.r + r.act.x) / 2, r => r.wrist.y + 300],
+  html: () => `${img(E().images.wrist)}<div class="t"><b>wrist frame</b> 360×640×3</div>`, w: 300},
+ {from: "plan", to: "act", path: r => [[r.plan.x + 120, r.plan.b], [r.plan.x + 120, r.rb + 80], [r.act.r - 60, r.rb + 80], [r.act.r - 60, r.act.y]], badge: [r => r.plan.x - 180, r => r.rb + 80],
+  html: () => `<div class="t"><b>start the grasp</b> at hover<br>with the target box</div>`, small: true},
+ {from: "plan", to: "arm", path: r => [[r.plan.x + 320, r.plan.b], [r.arm.x + 320, r.arm.y]], badge: [r => r.plan.x + 320, r => (r.plan.b + r.arm.y) / 2],
+  html: () => `<div class="t"><b>joint targets</b> (°)<br>hover · transit · bin poses<br>scripted moves</div>`, small: true},
+ {from: "act", to: "arm", path: r => [[r.act.r, r.arm.y + 250], [r.arm.x, r.arm.y + 250]], badge: [r => (r.act.r + r.arm.x) / 2, r => r.arm.y + 250],
+  html: () => `${img(E().images.plan)}<div class="t"><b>plan</b> 45 × 6 joint targets; step 0 is sent</div>`, w: 300},
+ {from: "arm", to: "act", path: r => [[r.arm.x, r.arm.y + 760], [r.act.r, r.arm.y + 760]], badge: [r => (r.act.r + r.arm.x) / 2, r => r.arm.y + 760],
+  html: () => `<div class="t"><b>state</b> 8 numbers, every step</div><div class="chips">${E().state.slice(0, 5).map(v => `<span class="chip">${v}</span>`).join("")}<span class="chip">…</span></div>`, small: true},
+ {from: "arm", to: "check", path: r => [[r.arm.r, r.arm.y + 330], [r.check.x, r.arm.y + 330]], badge: [r => (r.arm.r + r.check.x) / 2, r => r.arm.y + 330],
+  html: () => `<div class="t"><b>positions</b><br>gripper load, current</div>`, small: true},
+ {from: "check", to: "plan", path: r => [[r.check.x + 60, r.check.y], [r.check.x + 60, r.check.y - 110], [r.plan.x + 520, r.check.y - 110], [r.plan.x + 520, r.plan.b]], badge: [r => r.plan.x + 520 + 215, r => r.check.y - 110],
+  html: () => `<div class="t"><b>sure</b> · maybe · failed</div>`, small: true},
+ {from: "rec", to: "data", path: r => [[r.rec.r, r.rec.y + 300], [r.data.x, r.data.y + 300]], badge: [r => (r.rec.r + r.data.x) / 2, r => r.rec.y + 300], html: () => `<div class="t"><b>episodes</b></div>`, small: true, dashed: true},
+ {from: "data", to: "train", path: r => [[r.data.r, r.data.y + 300], [r.train.x, r.train.y + 300]], badge: [r => (r.data.r + r.train.x) / 2, r => r.data.y + 300], html: () => `<div class="t"><b>frames + labels</b></div>`, small: true, dashed: true},
+];
+
+/* ---------------------------------------------------------------- build */
+function buildBlocks() {
+  BLOCKS.forEach(b => {
+    b.pops = b.pops || [];
+    const el = document.createElement("section");
+    el.className = `blk kind-${b.kind}`; el.id = "b-" + b.id;
+    el.style.cssText = `left:${b.x}px;top:${b.y}px;width:${WID}px`;
+    el.innerHTML = `<header><div class="tag">${b.tag}</div><h2 title="double-click to fly here">${b.title}</h2><div class="sub2">${b.sub}</div></header><div class="inner"></div>`;
+    world.appendChild(el);
+    $("h2", el).addEventListener("dblclick", () => flyTo(b.x, b.y, WID, el.offsetHeight, 80));
+    b.el = el;
+  });
+}
+function fillBlocks() {
+  BLOCKS.forEach(b => {
+    const inner = $(".inner", b.el);
+    inner.innerHTML = b.body() + (b.pops.length ? `<div class="acts">${b.pops.map(p => `<button data-pop="${b.id}/${p.key}">${p.label} ▸</button>`).join("")}</div>` : "");
+    inner.querySelectorAll("[data-pop]").forEach(btn => btn.addEventListener("click", () => togglePop(btn.dataset.pop)));
+  });
+  initAct();
+}
+function relayout() {
+  const by = id => BLOCKS.find(b => b.id === id), bottom = ids => Math.max(...ids.map(i => by(i).y + by(i).el.offsetHeight));
+  by("tray").y = -(by("tray").el.offsetHeight + 220);
+  const row1 = ["front", "yolo", "dino", "plan", "doors"], row2 = ["wrist", "act", "arm", "check"];
+  const y2 = bottom(row1) + 820;
+  row2.forEach(i => { by(i).y = y2; });
+  ["rec", "data", "train"].forEach(i => { by(i).y = bottom(row2) + 340; });
+  BLOCKS.forEach(b => { b.el.style.top = b.y + "px"; });
+  R.rb = bottom(row1);
+}
+function rects() { relayout();
+  BLOCKS.forEach(b => { R[b.id] = {x: b.x, y: b.y, w: WID, h: b.el.offsetHeight, r: b.x + WID, b: b.y + b.el.offsetHeight}; }); }
+
+let badgeEls = [];
+function drawEdges() {
+  rects();
+  badgeEls.forEach(e => e.remove()); badgeEls = [];
+  svg.innerHTML = `<defs><marker id="arr" markerWidth="14" markerHeight="14" refX="11" refY="7" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L14 7L0 14z" fill="#5d6b7e"/></marker></defs>`;
+  const all = [...BLOCKS.map(b => R[b.id])];
+  const minx = Math.min(...all.map(a => a.x)) - 400, miny = Math.min(...all.map(a => a.y)) - 300;
+  svg.setAttribute("width", Math.max(...all.map(a => a.r)) + 800); svg.setAttribute("height", Math.max(...all.map(a => a.b)) + 1200);
+  EDGES.forEach(e => {
+    const pts = e.path(R);
+    const d = pts.map((p, i) => (i ? "L" : "M") + p[0] + " " + p[1]).join(" ");
+    svg.insertAdjacentHTML("beforeend", `<path d="${d}" fill="none" stroke="#5d6b7e" stroke-width="5" stroke-linejoin="round" ${e.dashed ? 'stroke-dasharray="14 10"' : ""} marker-end="url(#arr)" opacity=".85"/>`);
+    const bd = document.createElement("div");
+    bd.className = "badge" + (e.small ? " small" : "");
+    if (e.w) bd.style.width = e.w + "px";
+    bd.style.left = e.badge[0](R) + "px"; bd.style.top = e.badge[1](R) + "px";
+    bd.innerHTML = e.html();
+    world.appendChild(bd); badgeEls.push(bd);
+  });
+}
+
+/* ---------------------------------------------------------------- popovers */
+let popEl = null;
+function togglePop(id) {
+  const [bid, key] = id.split("/");
+  const b = BLOCKS.find(x => x.id === bid), p = b.pops.find(x => x.key === key);
+  const same = S.pop === id;
+  closePop();
+  document.querySelectorAll(".acts button").forEach(x => x.classList.toggle("on", !same && x.dataset.pop === id));
+  if (same) return;
+  S.pop = id;
+  popEl = document.createElement("div");
+  popEl.className = `pop kind-${b.kind}`;
+  const w = Math.max(WID + 360, key === "arch" ? 1560 : 1200);
+  popEl.style.cssText = `left:${b.x}px;top:${b.y + b.el.offsetHeight + 30}px;width:${w}px`;
+  popEl.innerHTML = `<button class="x">×</button>` + p.html();
+  popEl.querySelector(".x").addEventListener("click", () => { closePop(); document.querySelectorAll(".acts button").forEach(x => x.classList.remove("on")); });
+  world.appendChild(popEl);
+  const ph = popEl.offsetHeight;
+  flyTo(b.x, b.y + b.el.offsetHeight + 30, w, ph, 40, !location.hash.includes("noanim"));
+}
+function closePop() { if (popEl) popEl.remove(); popEl = null; S.pop = null; }
+
+/* ---------------------------------------------------------------- ACT animation */
+let act = {t: 0, playing: true, last: 0, img: null, raf: 0};
+function initAct() {
+  const c = $("#actc"); if (!c) return;
+  const e = E(), im = new Image();
+  im.onload = () => { act.img = im; };
+  im.src = e.images.front;
+  $("#actsl").oninput = ev => { act.t = +ev.target.value; act.playing = false; $("#actplay").textContent = "▶"; };
+  $("#actplay").onclick = () => { act.playing = !act.playing; $("#actplay").textContent = act.playing ? "⏸" : "▶"; };
+  drawJoints();
+}
+function drawAct(step) {
+  const c = $("#actc"); if (!c || !act.img) return;
+  const x = c.getContext("2d"), pl = E().plan, n = pl.px.length;
+  x.drawImage(act.img, 0, 0, 640, 480);
+  // the item's box centre
+  const ip = E().item_px;
+  x.strokeStyle = "rgba(60,220,60,.9)"; x.lineWidth = 2; x.setLineDash([6, 5]);
+  const rb = E().relative.box; x.strokeRect(rb[0], rb[1], rb[2] - rb[0], rb[3] - rb[1]); x.setLineDash([]);
+  // whole plan, faint
+  x.lineWidth = 3;
+  for (let i = 0; i < n - 1; i++) { x.strokeStyle = `rgba(255,255,255,${.16})`; x.beginPath(); x.moveTo(...pl.px[i]); x.lineTo(...pl.px[i + 1]); x.stroke(); }
+  // trail: the steps already planned, fading
+  const lo = Math.max(0, step - 22);
+  for (let i = lo; i < step; i++) {
+    const a = (i - lo + 1) / (step - lo + 1);
+    x.strokeStyle = `rgba(255,${190 + 60 * a | 0},60,${.15 + .85 * a})`; x.lineWidth = 3 + 6 * a;
+    x.beginPath(); x.moveTo(...pl.px[i]); x.lineTo(...pl.px[i + 1]); x.stroke();
+  }
+  const p = pl.px[step], open = pl.gripper[step] / 100;
+  x.beginPath(); x.arc(p[0], p[1], 7 + 26 * Math.min(1, open * 2.2), 0, 7);
+  x.strokeStyle = `hsl(${30 + 100 * (1 - Math.min(1, open * 2.2))},95%,60%)`; x.lineWidth = 4; x.stroke();
+  x.beginPath(); x.arc(p[0], p[1], 6, 0, 7); x.fillStyle = "#fff"; x.fill();
+  x.font = "600 18px system-ui"; x.fillStyle = "rgba(16,16,16,.78)"; x.fillRect(8, 8, 244, 30);
+  x.fillStyle = "#fff"; x.fillText(`t = +${(step / 30).toFixed(2)} s  step ${step}/${n - 1}`, 16, 29);
+  $("#actread").textContent = `tip height ${pl.height[step].toFixed(1)} cm · gripper ${pl.gripper[step].toFixed(0)} %`;
+  $("#actsl").value = step;
+  const m = document.querySelector("#actjoints line.mk"); if (m) { const X = 40 + step / (n - 1) * 560; m.setAttribute("x1", X); m.setAttribute("x2", X); }
+}
+function drawJoints() {
+  const box = $("#actjoints"); if (!box) return;
+  const pl = E().plan, names = Object.keys(pl.joints), cols = ["#1e63d8", "#e8741a", "#2e9d4f", "#7b3fc9", "#d33", "#00897b"];
+  let s = `<svg viewBox="0 0 640 250" width="100%"><rect x="40" y="10" width="560" height="170" fill="#fafbfc" stroke="#e1e6ee"/>`;
+  names.forEach((nm, j) => {
+    const v = pl.joints[nm], lo = Math.min(...v), hi = Math.max(...v), ctr = (lo + hi) / 2;
+    const y = d => 95 - (d - ctr) * (j === 5 ? 0.9 : 1.15);
+    s += `<polyline fill="none" stroke="${cols[j]}" stroke-width="2.6" points="${v.map((d, i) => `${40 + i / (v.length - 1) * 560},${y(d)}`).join(" ")}"/>`;
+  });
+  s += `<line class="mk" x1="40" y1="10" x2="40" y2="180" stroke="#111" stroke-width="2" stroke-dasharray="4 3"/>`;
+  names.forEach((nm, j) => s += `<g transform="translate(${44 + (j % 3) * 200},${200 + Math.floor(j / 3) * 20})"><rect width="14" height="14" y="-12" rx="3" fill="${cols[j]}"/><text x="19" y="0" font-size="14" fill="#5d6b7e">${nm.replace("_", " ").replace(".pos", "")}</text></g>`);
+  s += `<text x="40" y="192" font-size="12" fill="#8a96a8">0 s</text><text x="570" y="192" font-size="12" fill="#8a96a8">+1.5 s</text><text x="6" y="100" font-size="12" fill="#8a96a8" transform="rotate(-90 12 100)">joint angle (each centred)</text></svg>`;
+  box.innerHTML = `<div class="cap" style="margin:0 0 2px"><b>The same plan as six joint curves</b></div>` + s;
+}
+function actLoop(now) {
+  if (act.playing && $("#actc")) {
+    if (!act.last) act.last = now;
+    const n = E().plan.px.length;
+    act.t += (now - act.last) / (1000 / 30) * 0.5;
+    if (act.t > n + 14) act.t = 0;
+    act.last = now;
+    drawAct(Math.min(n - 1, Math.floor(act.t)));
+  } else { act.last = 0; drawAct(Math.min(E().plan.px.length - 1, Math.floor(act.t))); }
+  requestAnimationFrame(actLoop);
+}
+
+/* ---------------------------------------------------------------- pan / zoom */
+function apply(anim) {
+  world.style.transition = anim ? "transform .7s cubic-bezier(.2,.7,.2,1)" : "none";
+  world.style.transform = `translate(${S.view.x}px,${S.view.y}px) scale(${S.view.k})`;
+  drawMini();
+}
+function zoomAt(cx, cy, factor) {
+  const v = S.view, k = Math.min(2.5, Math.max(0.05, v.k * factor)), r = k / v.k;
+  v.x = cx - (cx - v.x) * r; v.y = cy - (cy - v.y) * r; v.k = k; apply(false);
+}
+function bounds() {
+  const xs = [], ys = [];
+  BLOCKS.forEach(b => { xs.push(b.x, b.x + WID); ys.push(b.y, b.y + b.el.offsetHeight); });
+  return {x: Math.min(...xs) - 80, y: Math.min(...ys) - 80, r: Math.max(...xs) + 80, b: Math.max(...ys) + 80};
+}
+function flyTo(x, y, w, h, pad = 60, anim = true) {
+  const W = vp.clientWidth, H = vp.clientHeight, k = Math.min(W / (w + 2 * pad), H / (h + 2 * pad), 1.1);
+  S.view = {k, x: (W - w * k) / 2 - x * k, y: (H - h * k) / 2 - y * k}; apply(anim);
+}
+function fit(anim = true) { const b = bounds(); flyTo(b.x, b.y, b.r - b.x, b.b - b.y, 0, anim); }
+vp.addEventListener("wheel", e => { e.preventDefault(); const r = vp.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0016))); }, {passive: false});
+let drag = null;
+vp.addEventListener("pointerdown", e => { if (e.target.closest("button,input,canvas,summary,[data-tip]")) return; drag = {x: e.clientX, y: e.clientY, vx: S.view.x, vy: S.view.y, moved: false}; vp.setPointerCapture(e.pointerId); vp.classList.add("drag"); });
+vp.addEventListener("pointermove", e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true; S.view.x = drag.vx + dx; S.view.y = drag.vy + dy; apply(false); });
+vp.addEventListener("pointerup", e => { if (drag && !drag.moved) { const t = document.elementFromPoint(e.clientX, e.clientY); if (t && t.classList && t.classList.contains("zoomable")) openLb(t.src); } drag = null; vp.classList.remove("drag"); });
+$("#fit").onclick = fit;
+$("#zin").onclick = () => zoomAt(vp.clientWidth / 2, vp.clientHeight / 2, 1.35);
+$("#zout").onclick = () => zoomAt(vp.clientWidth / 2, vp.clientHeight / 2, 1 / 1.35);
+addEventListener("keydown", e => { if (e.key === "Escape") { closeLb(); } if (e.key === "+" || e.key === "=") $("#zin").click(); if (e.key === "-") $("#zout").click(); if (e.key === "0") fit(); });
+addEventListener("resize", () => drawMini());
+
+function drawMini() {
+  const m = $("#minimap"), b = bounds(), W = 230, H = 150, k = Math.min(W / (b.r - b.x), H / (b.b - b.y));
+  m.innerHTML = BLOCKS.map(bl => `<div class="mb" style="left:${(bl.x - b.x) * k}px;top:${(bl.y - b.y) * k}px;width:${WID * k}px;height:${bl.el.offsetHeight * k}px;background:${COL[bl.kind]}"></div>`).join("")
+    + `<div class="vp" style="left:${(-S.view.x / S.view.k - b.x) * k}px;top:${(-S.view.y / S.view.k - b.y) * k}px;width:${vp.clientWidth / S.view.k * k}px;height:${vp.clientHeight / S.view.k * k}px"></div>`;
+}
+$("#minimap").addEventListener("click", e => {
+  const b = bounds(), r = e.currentTarget.getBoundingClientRect(), k = Math.min(230 / (b.r - b.x), 150 / (b.b - b.y));
+  const wx = (e.clientX - r.left) / k + b.x, wy = (e.clientY - r.top) / k + b.y;
+  S.view.x = vp.clientWidth / 2 - wx * S.view.k; S.view.y = vp.clientHeight / 2 - wy * S.view.k; apply(true);
+});
+
+/* lightbox */
+const lb = $("#lb"), lbi = $("#lb img"); let L = {x: 0, y: 0, k: 1, d: null};
+function openLb(src) { lbi.onload = () => { const k = Math.min(innerWidth * .94 / lbi.naturalWidth, innerHeight * .9 / lbi.naturalHeight); L = {k, x: (innerWidth - lbi.naturalWidth * k) / 2, y: (innerHeight - lbi.naturalHeight * k) / 2, d: null}; lbi.style.transform = `translate(${L.x}px,${L.y}px) scale(${L.k})`; $(".cap2", lb).textContent = `${lbi.naturalWidth} × ${lbi.naturalHeight} px · scroll to zoom, drag to move, Esc to close`; }; lbi.src = src; lb.classList.add("on"); }
+function closeLb() { lb.classList.remove("on"); }
+function lbApply() { lbi.style.transform = `translate(${L.x}px,${L.y}px) scale(${L.k})`; }
+lb.addEventListener("wheel", e => { e.preventDefault(); const f2 = Math.exp(-e.deltaY * .0016), k = Math.min(12, Math.max(.1, L.k * f2)), r = k / L.k; L.x = e.clientX - (e.clientX - L.x) * r; L.y = e.clientY - (e.clientY - L.y) * r; L.k = k; lbApply(); }, {passive: false});
+lb.addEventListener("pointerdown", e => { if (e.target.classList.contains("close")) return closeLb(); L.d = {x: e.clientX, y: e.clientY, lx: L.x, ly: L.y, m: false}; lb.setPointerCapture(e.pointerId); });
+lb.addEventListener("pointermove", e => { if (!L.d) return; L.x = L.d.lx + e.clientX - L.d.x; L.y = L.d.ly + e.clientY - L.d.y; if (Math.abs(e.clientX - L.d.x) > 3) L.d.m = true; lbApply(); });
+lb.addEventListener("pointerup", e => { if (L.d && !L.d.m && e.target === lb) closeLb(); L.d = null; });
+$(".close", lb).onclick = closeLb;
+document.addEventListener("click", e => { const t = e.target; if (t.classList && t.classList.contains("zoomable") && t.closest(".pop")) openLb(t.src); });
+
+/* ---------------------------------------------------------------- tour */
+const TOUR = ["front", "tray", "yolo", "dino", "plan", "act", "arm", "check", "doors", "rec", "data", "train"];
+let tourAt = -1;
+$("#tour").onclick = () => { tourAt = (tourAt + 1) % TOUR.length; const b = BLOCKS.find(x => x.id === TOUR[tourAt]); closePop(); flyTo(b.x, b.y, WID, b.el.offsetHeight, 140); $("#tour").textContent = `Next: ${TOUR[(tourAt + 1) % TOUR.length]} ▸`; };
+
+/* ---------------------------------------------------------------- example selector and start */
+function selectEx(p) {
+  S.ex = p; act.t = 0;
+  document.querySelectorAll("#exsel button").forEach(b => b.classList.toggle("on", b.dataset.p === p));
+  const open = S.pop; closePop();
+  fillBlocks(); drawEdges();
+  $("#sub").textContent = `Everything shown is real: ${D.item} (Hell Classic) at start position ${p}, dataset v2 episode ${E().episode}, run through our own models.`;
+  if (open) togglePop(open);
+}
+function start() {
+  $("#exsel").innerHTML = D.order.map(p => `<button data-p="${p}">${p}</button>`).join("");
+  $("#exsel").addEventListener("click", e => { if (e.target.dataset.p) selectEx(e.target.dataset.p); });
+  buildBlocks(); selectEx(S.ex);
+  const imgs = [...world.querySelectorAll("img")].map(i => i.decode ? i.decode().catch(() => {}) : Promise.resolve());
+  Promise.race([Promise.all(imgs), new Promise(r => setTimeout(r, 1500))]).then(() => { drawEdges(); fit(false); requestAnimationFrame(actLoop);
+    const h = location.hash.slice(1).split("&").reduce((o, kv) => { const [k, v] = kv.split("="); o[k] = v; return o; }, {});
+    if (h.ex) selectEx(h.ex);
+    if (h.focus) { const b = BLOCKS.find(x => x.id === h.focus); if (b) flyTo(b.x, b.y, WID, b.el.offsetHeight, 90, false); }
+    if (h.pop) setTimeout(() => togglePop(h.pop), 50);
+    if (h.k) { S.view.k = +h.k; S.view.x = +h.vx; S.view.y = +h.vy; apply(false); }
+  });
+  setTimeout(() => { drawEdges(); drawMini(); }, 600);
+}
+start();
+</script>
+</body>
+</html>
