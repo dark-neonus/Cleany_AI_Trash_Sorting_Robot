@@ -232,16 +232,14 @@ def episode_stats(dataset: Path) -> tuple[int, float]:
 def dataset_rows(dataset: Path, objects: dict) -> list[dict]:
     """Rows of the statistics table: recordings, pictures, minutes and size on disk of every part of the data."""
     rows = []
-    for name in ("pick", dataset.name):  # the v1 pilot data (if it is on this machine), then the chosen dataset
+    for name in (dataset.name,):  # only the dataset the latest models are trained on
         root = dataset.parent / name
-        if name == dataset.name and rows and name == "pick":
-            continue
         episodes, minutes = episode_stats(root)
         if not episodes:
             continue
         pictures = count_images(root / "items" / "yolo" / "images") + count_images(root / "items" / "crops")
         size = folder_size(root / "episodes") + folder_size(root / "items")
-        rows.append({"name": f"{name} train" + (" (pilot, v1)" if name == "pick" else ""), "recordings": episodes,
+        rows.append({"name": f"{name} train", "recordings": episodes,
                      "pictures": pictures, "minutes": minutes, "size": size, "note": "episodes + YOLO frames + crops"})
     test = dataset / "test_images"
     if test.exists():
@@ -369,21 +367,7 @@ def draw(figure_data: dict, out: Path):
             head.add_patch(plt.Rectangle((0.0 + k * 0.17, 0.0), 0.02, 0.1, color=CLASS_COLOR[cls_name], clip_on=False))
             head.text(0.025 + k * 0.17, 0.05, cls_name, fontsize=13, va="center")
         for n, item_id in enumerate(ids):
-            ax = fig.add_subplot(cell[1 + n // columns, n % columns])
-            item = d["objects"][item_id]
-            image = d["pictures"].get(item_id)
-            ax.set_xticks([])
-            ax.set_yticks([])
-            ax.set_facecolor("#e9eaee")
-            ax.set_box_aspect(1)  # square tiles; the picture keeps its own proportions inside
-            for spine in ax.spines.values():
-                spine.set_edgecolor(CLASS_COLOR[item["class"]])
-                spine.set_linewidth(5)
-            if image is not None:
-                ax.imshow(image, aspect="equal")
-            count = recorded.get(item_id, 0)
-            ax.set_title(f"{item_id}\n{count}", fontsize=15, pad=4, color="#1d1d1f" if count else "#aaa",
-                         fontweight="bold" if count else "normal")
+            draw_tile(fig.add_subplot(cell[1 + n // columns, n % columns]), d, item_id, 15)
     # --- results
     results = grid[4].subgridspec(1, 2, width_ratios=[1.35, 1], wspace=0.12)
     draw_classifier(fig, results[0], d)
@@ -392,6 +376,21 @@ def draw(figure_data: dict, out: Path):
     fig.savefig(out, dpi=100, facecolor="white")
     plt.close(fig)
     print(f"Saved {out}")
+
+
+def draw_tile(ax, d, item_id: str, fontsize: int):
+    """The picture of one object in a square tile with its class colour, its name and its record count."""
+    item, image = d["objects"][item_id], d["pictures"].get(item_id)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.set_facecolor("#e9eaee")
+    ax.set_box_aspect(1)  # square tiles; the picture keeps its own proportions inside
+    for spine in ax.spines.values():
+        spine.set_edgecolor(CLASS_COLOR[item["class"]])
+        spine.set_linewidth(5)
+    if image is not None:
+        ax.imshow(image, aspect="equal")
+    ax.set_title(f"{item_id}\n{d['recorded'].get(item_id, 0)}", fontsize=fontsize, pad=4, fontweight="bold")
 
 
 def draw_stats(fig, spec, rows):
@@ -486,11 +485,11 @@ def draw_detector(fig, spec, d):
     series = []
     if d["yolo_val"]:
         v = d["yolo_val"]
-        series.append((f"on {v['images']} {d['dataset']} frames ({v['boxes']} boxes)", "#1a56a0",
+        series.append((f"our evaluation: {v['images']} {d['dataset']} frames ({v['boxes']} boxes)", "#1a56a0",
                        [v["precision"], v["recall"], v["mAP50"], v["mAP75"], v["mAP50-95"]]))
     if d["yolo_checkpoint"]:
         m = d["yolo_checkpoint"]
-        series.append(("Ultralytics val of the training run (its own split)", "#9db8d9",
+        series.append(("Ultralytics validation (training run, its own split)", "#9db8d9",
                        [m["metrics/precision(B)"], m["metrics/recall(B)"], m["metrics/mAP50(B)"], None,
                         m["metrics/mAP50-95(B)"]]))
     names = ["precision", "recall", "mAP50", "mAP75", "mAP50-95"]
@@ -517,6 +516,113 @@ def draw_detector(fig, spec, d):
     notes.append("mAP50 / mAP75: boxes counted right at IoU 0.5 / 0.75; mAP50-95: mean over IoU 0.5 ... 0.95")
     notes.append("the training run's split holds objects that are also in train: optimistic")
     ax.text(-0.12, -0.12, "\n".join(notes), transform=ax.transAxes, fontsize=13, color="#555", va="top")
+
+
+def draw_compact(d: dict, out: Path):
+    """The same facts without the statistics table and without small text: numbers, labels and the pictures."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.gridspec import GridSpec
+
+    plt.rcParams.update({"font.family": "DejaVu Sans", "text.color": "#1d1d1f"})
+    fig = plt.figure(figsize=(30, 18.5), dpi=100, facecolor="white")
+    grid = GridSpec(4, 1, figure=fig, height_ratios=[1.1, 2.3, 4.6, 4.2], hspace=0.12, left=0.025, right=0.975,
+                    top=0.975, bottom=0.03)
+    c = d["counts"]
+    ax = fig.add_subplot(grid[0])
+    ax.axis("off")
+    ax.text(0, 0.65, "Cleany: data and model results", fontsize=46, fontweight="bold", va="center")
+    ax.text(0, 0.12, f"{d['when'][:10]}   {d['dataset']}   YOLO {d['yolo_name'][-13:]}   "
+                     f"ACT {d['act_name'][-13:]}   DINOv3", fontsize=24, color="#555", va="center")
+
+    # dataset size, entries and split
+    train_size = sum(r["size"] for r in d["stats"] if "train" in r["name"])
+    test_size = sum(r["size"] for r in d["stats"] if "test" in r["name"])
+    tiles = [(f"{c['episodes']}", f"episodes, {sum(r['minutes'] for r in d['stats']):.0f} min"),
+             (f"{c['yolo_images']}", "YOLO frames"),
+             (f"{c['gallery_embeddings']}", f"DINO embeddings ({sum(c['crops'].values())} crops)"),
+             (f"{d['n_train']} | {d['n_test']}", "train | test objects"),
+             (f"{c['test_pictures']}", "test pictures"),
+             (f"{train_size / 2**20:.0f} | {test_size / 2**20:.0f} MB", "train | test size")]
+    sub = grid[1].subgridspec(1, len(tiles), wspace=0.04)
+    for i, (number, label) in enumerate(tiles):
+        ax = fig.add_subplot(sub[i])
+        ax.set_facecolor("#f4f5f7")
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+        ax.text(0.5, 0.60, number, fontsize=40 if len(number) > 9 else 54, fontweight="bold", color="#1a56a0",
+                ha="center", va="center", transform=ax.transAxes)
+        ax.text(0.5, 0.20, label, fontsize=21, ha="center", va="center", color="#333", transform=ax.transAxes,
+                wrap=True)
+
+    # objects
+    counts_per_side = [max(len(d["ids"][sp]), 1) for sp in ("train", "test")]
+    objects = grid[2].subgridspec(1, 2, width_ratios=counts_per_side, wspace=0.08)
+    for side, split in enumerate(("train", "test")):
+        cell = objects[side].subgridspec(2, counts_per_side[side], height_ratios=[0.22, 1], hspace=0.25, wspace=0.1)
+        head = fig.add_subplot(cell[0, :])
+        head.axis("off")
+        head.text(0, 0.4, f"{split.upper()} objects: {len(d['ids'][split])}", fontsize=32, fontweight="bold",
+                  va="center")
+        for n, item_id in enumerate(d["ids"][split]):
+            draw_tile(fig.add_subplot(cell[1, n]), d, item_id, 20)
+
+    # performance
+    perf = grid[3].subgridspec(1, 2, width_ratios=[1, 1], wspace=0.06)
+    ax = fig.add_subplot(perf[0])
+    ax.axis("off")
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.text(0, 0.95, "DINO classifier, test pictures", fontsize=30, fontweight="bold", va="center")
+    cls = d["classifier"]
+    if cls:
+        per = cls["per_object"]
+        total = {k: sum(v[k] for v in per.values()) for k in ("right", "other", "wrong")}
+        n_all = max(sum(total.values()), 1)
+        for i, (key, colour, label) in enumerate((("right", RIGHT, "right bin"), ("other", OTHER, "to other"),
+                                                  ("wrong", WRONG, "wrong bin"))):
+            x = i / 3
+            ax.text(x, 0.68, f"{total[key] / n_all:.0%}", fontsize=62, fontweight="bold", color=colour, va="center")
+            ax.text(x, 0.45, f"{label}  ({total[key]})", fontsize=23, va="center")
+        for k, item_id in enumerate(i for i in d["ids"]["test"] if i in per):
+            v = per[item_id]
+            ax.text(0, 0.27 - k * 0.075, f"{item_id}", fontsize=22, va="center")
+            ax.text(0.60, 0.27 - k * 0.075, f"{v['right'] / max(sum(v.values()), 1):.0%} right", fontsize=22,
+                    fontweight="bold", va="center", ha="right")
+            ax.text(0.99, 0.27 - k * 0.075, f"{sum(v.values())} pictures", fontsize=22, va="center", ha="right")
+    ax = fig.add_subplot(perf[1])
+    ax.axis("off")
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.text(0, 0.95, "YOLO detector", fontsize=30, fontweight="bold", va="center")
+    names = ["precision", "recall", "mAP50", "mAP75", "mAP50-95"]
+    xs = [0.43 + 0.13 * i for i in range(len(names))]
+    for x, name in zip(xs, names):
+        ax.text(x, 0.74, name, fontsize=19, fontweight="bold", ha="center", va="center", color="#555")
+    rows = []
+    if d["yolo_checkpoint"]:
+        m = d["yolo_checkpoint"]
+        rows.append(("Ultralytics val", [m["metrics/precision(B)"], m["metrics/recall(B)"], m["metrics/mAP50(B)"], None,
+                                         m["metrics/mAP50-95(B)"]], "#6f93c4"))
+    if d["yolo_val"]:
+        v = d["yolo_val"]
+        rows.append((f"{d['dataset']} frames", [v["precision"], v["recall"], v["mAP50"], v["mAP75"], v["mAP50-95"]], "#1a56a0"))
+    for r, (label, values, colour) in enumerate(rows):
+        y = 0.52 - r * 0.22
+        ax.text(0, y, label, fontsize=24, fontweight="bold", va="center", color=colour)
+        for x, value in zip(xs, values):
+            ax.text(x, y, "-" if value is None else f"{value:.3f}", fontsize=31, fontweight="bold", ha="center",
+                    va="center", color=colour)
+    if d["yolo_detect"] is not None:
+        ax.text(0, 0.06, f"box found on {d['yolo_detect']:.0%} of the test pictures", fontsize=24, va="center")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=100, facecolor="white")
+    plt.close(fig)
+    print(f"Saved {out}")
 
 
 # ---------------------------------------------------------------- main
@@ -575,6 +681,7 @@ def main():
         "classifier": classifier, "yolo_val": yolo_val, "yolo_checkpoint": checkpoint, "yolo_detect": detect,
     }
     draw(figure_data, args.out)
+    draw_compact(figure_data, args.out.with_name(args.out.stem + "_compact.png"))
     summary = args.out.with_suffix(".json")
     summary.write_text(json.dumps({k: figure_data[k] for k in ("when", "dataset", "yolo_name", "act_name", "counts",
                                    "yolo_val", "yolo_checkpoint", "yolo_detect", "stats")} |
