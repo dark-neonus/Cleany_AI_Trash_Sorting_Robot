@@ -25,36 +25,44 @@ Latest code and configs
 git pull --ff-only
 ```
 
-Pull the dataset: replaces `data/pick/episodes/` and `data/pick/items/` with the Hub's copy. The old
-folders are kept as `*.before_pull` until the next pull; refused if you have more episodes or records than
-the Hub (push first). One person records at a time.
+Pull the dataset (dataset v2): replaces `data/pick_v2/episodes/` and `data/pick_v2/items/` with the Hub's copy
+(`cleany_pick_v2`, `cleany_pick_v2_items`). The old folders are kept as `*.before_pull` until the next pull; refused
+if you have more episodes or records than the Hub (push first). One person records at a time. (`pick` is the v1
+dataset of 2026-11: it stays as it is, nothing new is recorded there.)
 
 ```bash
-scripts/dataset/sync.sh pull pick
+scripts/dataset/sync.sh pull pick_v2
 ```
 
 Rebuild the DINO material gallery from the pulled crops (not in git; needed after new crops or a new
 `classifier.backbone`). It prints the accuracy per `max_distance`
 
 ```bash
-scripts/tools/build_gallery.sh --crops data/pick/items/crops
+scripts/tools/build_gallery.sh --crops data/pick_v2/items/crops
 ```
 
 Download the newest models. The configs say `latest`, so the pipeline and the recorder use the newest
 detector and pick model of this setup, **even if nobody has tested it on the arm**. They print the names at
-start; without internet they use the newest downloaded ones
+start; without internet they use the newest downloaded ones. `latest` is the v1 pair; **`latest-v2`** is the v2
+pair (`<setup>_yolo_v2_...`, `<setup>_act_dino_pick_v2_...`), which `latest` never picks (none is trained yet)
 
 ```bash
 .venv/bin/python scripts/common/models.py latest
+.venv/bin/python scripts/common/models.py latest-v2
 ```
 
 ### Record the pick dataset
 
-Recorder panel: the leader arm teleoperates, an episode ends by itself once the item is lifted
+Recorder panel (dataset v2): the leader arm teleoperates, an episode ends by itself once the item is lifted.
+Pick an object (train objects record episodes, **TEST** objects only pictures), then a **start position**
+(s01-s13 standing, l01-l24 lying, c01-c21 caps, f01-f10 freestyle: click it, Prev/Next, or Slideshow) and put the object there
 
 ```bash
 scripts/dataset/record_pick.sh
 ```
+
+Pictures of a held-out TEST object at a position (arm at home, no episode): choose it and a position, then
+**Record image** (key I) in the panel. They go to `data/pick_v2/test_images/` and stay out of training
 
 Same, without the drop doors (empty the tray by hand)
 
@@ -62,10 +70,12 @@ Same, without the drop doors (empty the tray by hand)
 scripts/dataset/record_pick.sh --door none
 ```
 
-Upload what was recorded (do it right after the session)
+Upload what was recorded (do it right after the session): `cleany_pick_v2` (episodes), `cleany_pick_v2_items`
+(records, registry, crops, YOLO frames, start frames) and, if any exist, the TEST pictures to their own repo
+`cleany_pick_v2_test` (whoever evaluates pulls that one)
 
 ```bash
-scripts/dataset/sync.sh push pick
+scripts/dataset/sync.sh push pick_v2
 ```
 
 Episode counts, local and on the Hub
@@ -83,7 +93,7 @@ scripts/tools/check_split.sh && scripts/tools/data_report.sh
 Watch an episode (here 9)
 
 ```bash
-scripts/dataset/view.sh pick 9
+scripts/dataset/view.sh pick_v2 9
 ```
 
 ### Run the sorting pipeline
@@ -98,6 +108,12 @@ Same without the drop doors (items that cannot be sorted wait for your hand)
 
 ```bash
 scripts/run/run_box_pipeline.sh --recording true --grasp policy --door none --display
+```
+
+The v2 models (newest `latest-v2` detector and pick model; a v2 pick model is told where the item is)
+
+```bash
+env YOLO_KIND=yolo_v2 GRASP_MODEL=latest-v2 scripts/run/run_box_pipeline.sh --recording true --grasp policy --display
 ```
 
 A different pick model than the newest, for one run (a Hub repo or a `pretrained_model` folder; here the
@@ -121,7 +137,7 @@ scripts/run/run_box_pipeline.sh --recording false --dry-run --display
 
 ### Train and publish
 
-Pick model on a Kaggle T4 (uses the local dataset), then download the result into `outputs/train/`
+Pick model on a Kaggle T4 (**v1 only**: it bundles `data/pick/episodes`; for v2 train on this machine), then download the result into `outputs/train/`
 
 ```bash
 .venv/bin/python scripts/train/kaggle/launch.py
@@ -131,22 +147,24 @@ Pick model on a Kaggle T4 (uses the local dataset), then download the result int
 .venv/bin/python scripts/train/kaggle/fetch.py
 ```
 
-Pick model on this machine (50k steps; `exit` + Enter saves and stops, `--resume` continues)
+Pick model on this machine (50k steps; `exit` + Enter saves and stops, `--resume` continues). `pick_v2` also gives ACT
+the item's position relative to the drop centre (box and centre are stored raw, the difference is computed here)
 
 ```bash
-scripts/train/train_act_dino.sh pick
+scripts/train/train_act_dino.sh pick_v2
 ```
 
-Upload the latest run to the Hub (the pipeline then uses it, as `grasp.model` is `latest`)
+Upload the latest run to the Hub (`<setup>_act_dino_pick_v2_<time>`; `latest-v2` finds it)
 
 ```bash
-env POLICY=act_dino scripts/train/upload_model.sh pick
+env POLICY=act_dino scripts/train/upload_model.sh pick_v2
 ```
 
-Retrain the item detector on the box frames (result in `outputs/yolo/<job>/weights/best.pt`)
+Retrain the item detector on the v2 box frames (result in `outputs/yolo/<job>/weights/best.pt`; upload it as
+`<setup>_yolo_v2_<time>`, [docs/yolo.md](docs/yolo.md))
 
 ```bash
-env DATASET=pick scripts/yolo/train.sh
+env DATASET=pick_v2 scripts/yolo/train.sh
 ```
 
 ### Check the code
@@ -276,7 +294,7 @@ With the hardware plugged in (follower and leader arms, front and wrist cameras,
 
 ```bash
 scripts/tools/capture_poses.sh             # once per setup: the arm's named poses
-scripts/dataset/record_pick.sh             # record the pick dataset, with a panel
+scripts/dataset/record_pick.sh             # record the pick dataset (v2), with a panel
 scripts/run/run_box_pipeline.sh --recording true --grasp policy --display   # the box pipeline with the pick model
 ```
 
@@ -352,17 +370,19 @@ DINOv3 is a gated model: accept its licence on the Hub and run `hf auth login`, 
 ### Record the pick dataset
 
 ```bash
-scripts/dataset/sync.sh pull pick          # the shared copy (skip for the first session)
+scripts/dataset/sync.sh pull pick_v2       # the shared copy (skip for the first session)
 scripts/dataset/record_pick.sh             # panel: both cameras live, item picker, progress against the targets
 scripts/tools/contact_sheet.sh             # after a session: one image of every record's crop, to check them
 scripts/tools/check_split.sh               # fails if a held-out item got into the data
 scripts/tools/data_report.sh               # docs/reports/data_<date>.md: records per object, to commit next to a model
 scripts/dataset/sync.sh push pick_v2       # cleany_pick_v2 (episodes) + cleany_pick_v2_items (records, registry, crops, YOLO frames, start frames)
-                                           # (pick: the v1 dataset of 2026-11; the test objects' pictures, data/pick_v2/test_images, stay local)
+                                           # + cleany_pick_v2_test (the TEST objects' pictures, data/pick_v2/test_images)
+                                           # (pick: the v1 dataset of 2026-11, frozen)
 ```
 
 Options: `--door none` (no drop mechanism: empty the tray by hand), `--max-velocity`, `--acceleration`,
-`--max-step`. The panel's buttons are Metal (M), Plastic (P), **Pick other** (G, a pick episode) and Save other (O, picture only);
+`--max-step`. Each episode starts at a chosen **start position** (the panel's drawing; slideshow walks through them; its first frame is
+kept as the object's picture there) and stores the item's raw YOLO box and the drop centre. **Record image** (I) takes a TEST object's pictures. The panel's buttons are Metal (M), Plastic (P), **Pick other** (G, a pick episode) and Save other (O, picture only);
 Space / Esc / Backspace start, cancel and discard; the red button is the emergency stop; **S** takes a
 screenshot of both cameras. The script drives the leader's gripper too (`start.drive_leader_gripper: true`, needs a 7.4 V servo there): every episode
 starts with the gripper about closed, as the pipeline starts the pick model (`grasp.policy_start_gripper`). Step by step and what the panel shows: [docs/pick-dataset.md](docs/pick-dataset.md).
@@ -379,11 +399,12 @@ data or models: `python scripts/tools/build_pipeline_page.py` (it runs the cache
 ### Run the box pipeline
 
 ```bash
-scripts/tools/build_gallery.sh --crops data/pick/items/crops   # DINO gallery from the recorded crops; prints how far to set max_distance
+scripts/tools/build_gallery.sh --crops data/pick_v2/items/crops   # DINO gallery from the recorded crops; prints how far to set max_distance
 scripts/run/run_box_pipeline.sh --recording false --dry-run --display             # simulated arm and door
 scripts/run/run_box_pipeline.sh --recording true --display                        # on the arm, scripted grasp (needs the tray_low pose)
 GRASP_MODEL=cleany-ai/<pick model> scripts/run/run_box_pipeline.sh --recording true --grasp policy --display
-scripts/train/train_act_dino.sh metal --steps=2000                               # the pick model (needs the pick dataset)
+YOLO_KIND=yolo_v2 GRASP_MODEL=latest-v2 scripts/run/run_box_pipeline.sh --recording true --grasp policy --display   # the v2 models
+scripts/train/train_act_dino.sh pick_v2 --steps=2000                             # the pick model, smoke test (needs the v2 dataset)
 ```
 
 `--recording true|false` is required; `--door none` without the doors. Stop with `exit` + Enter or Ctrl+C: the arm goes
@@ -402,7 +423,7 @@ speeds, `motion.ramp_s`): [docs/box-pipeline.md](docs/box-pipeline.md), [docs/mo
 | `scripts/tools/data_report.sh [--name N]` | Markdown report of the data collected (`docs/reports/`), with places for the model and its test results |
 | `scripts/tools/build_gallery.sh --crops DIR` | Build the DINO gallery and print the held-out evaluation |
 | `scripts/dataset/view.sh <dataset dir> [episode]` | Browse an episode (both cameras, joints, actions) in Rerun |
-| `scripts/dataset/sync.sh status \| push \| pull [pick]` | Sync datasets with the Hub (`pick` = both pick repos) |
+| `scripts/dataset/sync.sh status \| push \| pull [pick_v2]` | Sync datasets with the Hub (`pick_v2` = its episodes, items and TEST pictures repos; `pick` = the v1 pair) |
 | `scripts/tools/tune_cameras.sh`, `preview_augmentation.sh` | Cameras and augmentation helpers |
 
 To look at the parquet files of a dataset, a desktop viewer such as [Tad](https://github.com/antonycourtney/tad)
@@ -412,18 +433,19 @@ works well; `scripts/dataset/view.sh` shows an episode with its videos.
 
 YOLO draws a box around every item on the tray in the front-camera image; the box pipeline uses the boxes only
 (DINO decides the material). The current weights (`cleany-ai/setupv2_yolo_20261020_2008`) were trained on the old
-setup and are to be retrained on the box's own frames (`data/pick/items/yolo`). Using it, retraining it and labelling
+setup and are to be retrained on the box's own frames (`data/pick_v2/items/yolo`, `DATASET=pick_v2 scripts/yolo/train.sh`). Using it, retraining it and labelling
 new frames: [docs/yolo.md](docs/yolo.md).
 
 ## Training the pick model
 
 ```bash
-scripts/dataset/sync.sh pull pick
-scripts/train/train_act_dino.sh pick --steps=2000     # smoke test
-scripts/train/train_act_dino.sh pick                  # 50k steps
-scripts/train/train_act_dino.sh pick_v2               # dataset v2: start positions, the model is told where the item is
-POLICY=act_dino scripts/train/upload_model.sh pick    # to cleany-ai/setupv3_act_dino_pick_<time>
+scripts/dataset/sync.sh pull pick_v2
+scripts/train/train_act_dino.sh pick_v2 --steps=2000  # smoke test
+scripts/train/train_act_dino.sh pick_v2               # 50k steps: start positions, the model is told where the item is
+POLICY=act_dino scripts/train/upload_model.sh pick_v2 # to cleany-ai/setupv3_act_dino_pick_v2_<time>
 ```
+
+(`pick` is the v1 dataset, `scripts/train/train_act_dino.sh pick` trains the v1 model on it.)
 
 Resuming, augmentation and sharing: [docs/training.md](docs/training.md). What the model sees and why:
 [docs/box-pipeline.md](docs/box-pipeline.md#pick-model-act-with-a-dino-encoder).
@@ -462,8 +484,8 @@ Repos are created on the first push, always **private**.
 
 ```bash
 scripts/dataset/sync.sh status              # episode and record counts, local vs Hub
-scripts/dataset/sync.sh push pick           # upload local → Hub (cleany_pick + cleany_pick_items)
-scripts/dataset/sync.sh pull pick           # download Hub → local
+scripts/dataset/sync.sh push pick_v2        # upload local → Hub (cleany_pick_v2 + cleany_pick_v2_items + cleany_pick_v2_test)
+scripts/dataset/sync.sh pull pick_v2        # download Hub → local
 ```
 
 - `push` uploads the local dataset and makes the Hub copy match it exactly, including
@@ -471,7 +493,7 @@ scripts/dataset/sync.sh pull pick           # download Hub → local
 - `pull` replaces the local copy with the Hub one, keeping the old one in
   `data/pick/episodes.before_pull/`. It refuses if the local copy has more episodes.
 - Add `--force` to skip the episode-count check, e.g. to push after deleting episodes:
-  `scripts/dataset/sync.sh push pick --force`.
+  `scripts/dataset/sync.sh push pick_v2 --force`.
 
 ### Team rules
 
