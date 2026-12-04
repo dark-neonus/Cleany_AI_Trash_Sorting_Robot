@@ -323,8 +323,10 @@ def draw(figure_data: dict, out: Path):
          [f"{c['yolo_boxes']} boxes, {c['yolo_empty']} empty-tray frames", "one class: item",
           "val split: every 5th frame"]),
         ("DINO gallery", f"{c['gallery_embeddings']}", "embeddings",
-         [f"from {sum(c['crops'].values())} crops: " + "  ".join(f"{k} {v}" for k, v in sorted(c["crops"].items())),
-          f"{c['gallery_objects']} train objects in the gallery", "TEST objects never enter it"]),
+         [f"{sum(c['crops'].values())} real crops x {c['gallery_embeddings'] // max(sum(c['crops'].values()), 1)}"
+          f" (1 original + {c['gallery_embeddings'] // max(sum(c['crops'].values()), 1) - 1} augmented copies)",
+          "  ".join(f"{k} {v}" for k, v in sorted(c["crops"].items())) + f"; {c['gallery_objects']} train objects",
+          "only our own box crops, no external dataset; no TEST object"]),
         ("Recorded objects", f"{d['n_train'] + d['n_test']}", "objects",
          [f"{d['n_train']} train, {d['n_test']} test",
           "  ".join(f"{k} {v}" for k, v in sorted(d['class_counts'].items())),
