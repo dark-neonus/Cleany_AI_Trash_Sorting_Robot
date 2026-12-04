@@ -247,9 +247,11 @@ def dataset_rows(dataset: Path, objects: dict) -> list[dict]:
     if test.exists():
         rows.append({"name": f"{dataset.name} test", "recordings": 0, "pictures": count_images(test), "minutes": 0.0,
                      "size": folder_size(test), "note": "front + wrist pictures of held-out objects"})
-    objects_dir = PROJECT_ROOT / "objects"
-    rows.append({"name": "object library", "recordings": 0, "pictures": count_images(objects_dir), "minutes": 0.0,
-                 "size": folder_size(objects_dir), "note": f"{len(objects)} objects: item.yaml + photos", "library": True})
+    folders = [item["dir"] for item in objects.values()]  # only objects that were recorded
+    rows.append({"name": "object library (recorded objects)", "recordings": 0,
+                 "pictures": sum(count_images(f) for f in folders), "minutes": 0.0,
+                 "size": sum(folder_size(f) for f in folders), "note": f"{len(objects)} objects: item.yaml + photos",
+                 "library": True})
     return rows
 
 
@@ -297,8 +299,8 @@ def draw(figure_data: dict, out: Path):
 
     d = figure_data
     plt.rcParams.update({"font.family": "DejaVu Sans", "axes.edgecolor": "#444", "text.color": "#1d1d1f"})
-    fig = plt.figure(figsize=(30, 33), dpi=100, facecolor="white")
-    grid = GridSpec(5, 1, figure=fig, height_ratios=[1.6, 3.6, 3.9, 15.5, 10.5], hspace=0.07, left=0.025, right=0.975,
+    fig = plt.figure(figsize=(30, 27.5), dpi=100, facecolor="white")
+    grid = GridSpec(5, 1, figure=fig, height_ratios=[1.6, 3.6, 3.9, 6.4, 10.5], hspace=0.07, left=0.025, right=0.975,
                     top=0.98, bottom=0.03)
 
     # --- title
@@ -316,15 +318,15 @@ def draw(figure_data: dict, out: Path):
         ("ACT pick model", f"{c['episodes']}", "episodes",
          [f"{c['frames']:,} frames at {c['fps']} fps ({c['frames'] / c['fps'] / 60:.0f} min)",
           "  ".join(f"{k} {v}" for k, v in sorted(c["episodes_by_material"].items())),
-          f"{d['train_recorded']} of {d['n_train']} train objects recorded"]),
+          f"{d['n_train']} train objects"]),
         ("YOLO detector", f"{c['yolo_images']}", "labelled frames",
          [f"{c['yolo_boxes']} boxes, {c['yolo_empty']} empty-tray frames", "one class: item",
           "val split: every 5th frame"]),
         ("DINO gallery", f"{c['gallery_embeddings']}", "embeddings",
          [f"from {sum(c['crops'].values())} crops: " + "  ".join(f"{k} {v}" for k, v in sorted(c["crops"].items())),
           f"{c['gallery_objects']} train objects in the gallery", "TEST objects never enter it"]),
-        ("Object library", f"{d['n_train'] + d['n_test']}", "objects",
-         [f"{d['n_train']} train, {d['n_test']} test ({d['n_test_pictured']} with pictures so far)",
+        ("Recorded objects", f"{d['n_train'] + d['n_test']}", "objects",
+         [f"{d['n_train']} train, {d['n_test']} test",
           "  ".join(f"{k} {v}" for k, v in sorted(d['class_counts'].items())),
           f"{c['test_pictures']} test pictures taken"]),
     ]
@@ -344,10 +346,11 @@ def draw(figure_data: dict, out: Path):
 
     # --- objects
     draw_stats(fig, grid[2], d["stats"])
-    objects_grid = grid[3].subgridspec(1, 2, width_ratios=[12, 5], wspace=0.05)
-    for side, (split, columns) in enumerate((("train", 12), ("test", 5))):
+    counts_per_side = [max(len(d["ids"][sp]), 1) for sp in ("train", "test")]
+    objects_grid = grid[3].subgridspec(1, 2, width_ratios=counts_per_side, wspace=0.08)
+    for side, (split, columns) in enumerate((("train", counts_per_side[0]), ("test", counts_per_side[1]))):
         ids = d["ids"][split]
-        rows = max(int(np.ceil(len(d["ids"][sp]) / col)) for sp, col in (("train", 12), ("test", 5)))  # equal tile size
+        rows = 1
         cell = objects_grid[side].subgridspec(rows + 1, columns, height_ratios=[0.9] + [1] * rows,
                                               hspace=0.42, wspace=0.1)
         head = fig.add_subplot(cell[0, :])
@@ -377,7 +380,7 @@ def draw(figure_data: dict, out: Path):
             if image is not None:
                 ax.imshow(image, aspect="equal")
             count = recorded.get(item_id, 0)
-            ax.set_title(f"{item_id[:19]}\n{count}", fontsize=10, pad=3, color="#1d1d1f" if count else "#aaa",
+            ax.set_title(f"{item_id}\n{count}", fontsize=15, pad=4, color="#1d1d1f" if count else "#aaa",
                          fontweight="bold" if count else "normal")
     # --- results
     results = grid[4].subgridspec(1, 2, width_ratios=[1.35, 1], wspace=0.12)
@@ -556,17 +559,15 @@ def main():
     if classifier and classifier["pictures"]:
         detect = sum(1 for p in classifier["pictures"] if p["box"]) / len(classifier["pictures"])
 
-    ids = {split: [i for i, o in objects.items() if o["split"] == split] for split in ("train", "test")}
-    # recorded objects first, then the rest alphabetically within their class
-    for split in ids:
-        ids[split].sort(key=lambda i: (-recorded.get(i, 0) > 0, objects[i]["class"], i))
+    # only objects that were recorded (episodes for train, pictures for test): no tiles for empty library entries
+    objects = {i: o for i, o in objects.items() if recorded.get(i)}
+    ids = {split: sorted((i for i, o in objects.items() if o["split"] == split),
+                         key=lambda i: (objects[i]["class"], i)) for split in ("train", "test")}
     figure_data = {
         "when": datetime.now().strftime("%Y-%m-%d %H:%M"), "dataset": args.dataset, "yolo_name": yolo_name.split("/")[-1],
         "act_name": act_name.split("/")[-1], "backbone": (classifier or {}).get("backbone", "facebook/dinov3-vitb16"),
         "objects": objects, "ids": ids, "recorded": dict(recorded), "counts": counts,
         "n_train": len(ids["train"]), "n_test": len(ids["test"]),
-        "train_recorded": sum(1 for i in ids["train"] if recorded.get(i)),
-        "n_test_pictured": sum(1 for i in ids["test"] if recorded.get(i)),
         "class_counts": dict(Counter(o["class"] for o in objects.values())),
         "pictures": object_pictures(objects, records, dataset, classifier), "stats": dataset_rows(dataset, objects),
         "classifier": classifier, "yolo_val": yolo_val, "yolo_checkpoint": checkpoint, "yolo_detect": detect,
