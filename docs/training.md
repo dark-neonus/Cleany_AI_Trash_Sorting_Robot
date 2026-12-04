@@ -65,6 +65,29 @@ kaggle kernels status <user>/cleany-pick-act-dino
 .venv/bin/python scripts/train/kaggle/fetch.py                                         # -> outputs/train/
 ```
 
+### Dataset v2 and the comparison (everything on Kaggle)
+
+The whole next round runs on Kaggle, so it does not depend on the power at home. The page
+[training_pipeline.html](training_pipeline.html) (open in a browser) shows it with the results once they are in.
+
+```bash
+export KAGGLE_USER=<your kaggle username>
+scripts/dataset/sync.sh pull pick_v2
+.venv/bin/python scripts/train/kaggle/launch.py --dataset pick_v2                 # ACT-DINO on dataset v2, 50k steps
+.venv/bin/python scripts/train/kaggle/launch_compare.py --smoke                   # minutes: checks the comparison runs
+.venv/bin/python scripts/train/kaggle/launch_compare.py                           # 5-fold comparison
+.venv/bin/python scripts/train/kaggle/fetch_compare.py && .venv/bin/python scripts/tools/build_training_page.py
+.venv/bin/python scripts/train/kaggle/fetch.py cleany-pick-v2-act-dino            # ACT checkpoints -> outputs/train/
+```
+
+[scripts/compare/](../scripts/compare/) compares detectors (YOLO vs RT-DETR, a transformer) and material classifiers
+(YOLO-cls vs the pipeline's DINOv3 gallery vs a fine-tuned ViT-B). All use the same augmentation. The Kaggle
+*Garbage Classification* photos are extra training data for the classifiers, never in validation. The held-out test
+objects (`cleany_pick_v2_test`, boxes in `boxes.json`) are never trained on: the rest is cross-validated 5-fold by
+object, then every model is trained once on all of it and scored once on the test objects. ACT is not cross-validated
+(one run is hours of GPU); it is judged on the arm. Details and the reasoning: the page above and
+[scripts/compare/data.py](../scripts/compare/data.py).
+
 ## Sharing trained models
 
 Upload a checkpoint to a private model repo on the Hugging Face Hub, e.g. to run it on the

@@ -4,6 +4,7 @@ Usage:
     .venv/bin/python scripts/train/kaggle/launch.py --steps 200 --slug cleany-pick-smoke   # smoke test
     .venv/bin/python scripts/train/kaggle/launch.py                                        # full run (50k steps)
     .venv/bin/python scripts/train/kaggle/launch.py --dry-run                              # build, push nothing
+    .venv/bin/python scripts/train/kaggle/launch.py --dataset pick_v2                      # dataset v2 (item position input)
 
 Needs: scripts/dataset/sync.sh pull pick (the data trained on is the local copy), a Kaggle token in
 ~/.kaggle/ and the `kaggle` CLI. The training scripts, the pick episodes and the DINO weights go to
@@ -22,17 +23,30 @@ import tarfile
 import tempfile
 import time
 from datetime import datetime
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as installed_version
 from pathlib import Path
 
 from huggingface_hub import snapshot_download
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-BUNDLE_SLUG = "cleany-pick-train"
+BUNDLE_SLUGS = {"pick": "cleany-pick-train", "pick_v2": "cleany-pick-v2-train"}
 BACKBONE = "facebook/dinov3-vits16-pretrain-lvd1689m"
 # Versions copied from the laptop's .venv, so a checkpoint loads there as it was trained
 PINNED = ["transformers", "accelerate", "datasets", "av", "torchcodec", "huggingface_hub", "numpy", "pandas"]
+# The versions of the run of 2026-11-30 (the laptop's .venv), used when launching from a machine without that .venv
+LAST_KNOWN = {"lerobot": "0.6.1", "transformers": "5.5.4", "accelerate": "1.15.0", "datasets": "4.8.5", "av": "15.1.0",
+              "torchcodec": "0.11.1", "huggingface_hub": "1.33.0", "numpy": "2.2.6", "pandas": "2.3.3"}
+
+
+def version(name: str) -> str:
+    """The laptop .venv's version; without lerobot there (another machine) none of the installed ones can be trusted."""
+    try:
+        installed_version("lerobot")
+        return installed_version(name)
+    except PackageNotFoundError:
+        return LAST_KNOWN[name]
 
 
 def kaggle(*args, check=True, capture=False):
@@ -42,10 +56,10 @@ def kaggle(*args, check=True, capture=False):
     return subprocess.run([exe, *args], check=check, capture_output=capture, text=True)
 
 
-def build_bundle(folder: Path) -> str:
-    episodes = ROOT / "data/pick/episodes"
+def build_bundle(folder: Path, dataset: str) -> str:
+    episodes = ROOT / f"data/{dataset}/episodes"
     if not (episodes / "meta/info.json").exists():
-        sys.exit("Error: no pick dataset. Run: scripts/dataset/sync.sh pull pick")
+        sys.exit(f"Error: no {dataset} dataset. Run: scripts/dataset/sync.sh pull {dataset}")
     # Only the encoder's files, in the Hugging Face cache layout, so the model keeps its Hub id
     snapshot = Path(snapshot_download(BACKBONE, allow_patterns=["*.json", "*.safetensors", "*.md"]))
     repo_cache = snapshot.parents[1]
@@ -57,7 +71,7 @@ def build_bundle(folder: Path) -> str:
     with tarfile.open(bundle, "w", dereference=True) as tar:
         for part in ["scripts/config", "scripts/train", "scripts/common", "scripts/policies"]:
             tar.add(ROOT / part, arcname=part, filter=skip)
-        tar.add(episodes, arcname="data/pick/episodes", filter=skip)
+        tar.add(episodes, arcname=f"data/{dataset}/episodes", filter=skip)
         cache = f"hf_cache/hub/{repo_cache.name}"
         tar.add(snapshot, arcname=f"{cache}/snapshots/{snapshot.name}")
         ref = folder / "ref"
@@ -67,10 +81,10 @@ def build_bundle(folder: Path) -> str:
     return hashlib.sha256(bundle.read_bytes()).hexdigest()
 
 
-def upload_bundle(folder: Path, user: str) -> None:
-    ref = f"{user}/{BUNDLE_SLUG}"
+def upload_bundle(folder: Path, user: str, slug: str) -> None:
+    ref = f"{user}/{slug}"
     (folder / "dataset-metadata.json").write_text(
-        json.dumps({"title": BUNDLE_SLUG, "id": ref, "licenses": [{"name": "other"}]}))
+        json.dumps({"title": slug, "id": ref, "licenses": [{"name": "other"}]}))
     exists = kaggle("datasets", "status", ref, check=False, capture=True).returncode == 0
     if exists:
         kaggle("datasets", "version", "-p", str(folder), "-m", "update")
@@ -88,7 +102,8 @@ def upload_bundle(folder: Path, user: str) -> None:
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--user", default=os.environ.get("KAGGLE_USER"), help="Kaggle username [env KAGGLE_USER]")
-    parser.add_argument("--slug", default="cleany-pick-act-dino", help="kernel name")
+    parser.add_argument("--dataset", choices=list(BUNDLE_SLUGS), default="pick", help="the pick dataset to train on")
+    parser.add_argument("--slug", help="kernel name [default: cleany-pick-act-dino, cleany-pick-v2-act-dino for pick_v2]")
     parser.add_argument("--steps", type=int, default=50000)
     parser.add_argument("--save-freq", type=int, default=10000)
     parser.add_argument("--batch-size", type=int, default=8)
@@ -98,6 +113,7 @@ def main():
     args = parser.parse_args()
     if not args.user:
         sys.exit("Error: set KAGGLE_USER or pass --user")
+    args.slug = args.slug or ("cleany-pick-act-dino" if args.dataset == "pick" else "cleany-pick-v2-act-dino")
 
     bundle_dir = ROOT / "outputs/kaggle/bundle"
     bundle_dir.mkdir(parents=True, exist_ok=True)
@@ -105,13 +121,14 @@ def main():
     if args.no_upload:
         digest = hashlib.sha256((bundle_dir / "bundle.bin").read_bytes()).hexdigest()
     else:
-        digest = build_bundle(bundle_dir)
+        digest = build_bundle(bundle_dir, args.dataset)
         if not args.dry_run:
-            upload_bundle(bundle_dir, args.user)
+            upload_bundle(bundle_dir, args.user, BUNDLE_SLUGS[args.dataset])
 
-    episodes = json.loads((ROOT / "data/pick/episodes/meta/info.json").read_text())
+    episodes = json.loads((ROOT / f"data/{args.dataset}/episodes/meta/info.json").read_text())
     config = {
-        "job": f"act_dino_pick_{datetime.now():%Y%m%d_%H%M}",
+        "dataset": args.dataset,
+        "job": f"act_dino_{args.dataset}_{datetime.now():%Y%m%d_%H%M}",
         "steps": args.steps,
         "save_freq": min(args.save_freq, args.steps),
         "batch_size": args.batch_size,
@@ -125,7 +142,7 @@ def main():
     (kernel_dir / "kernel-metadata.json").write_text(json.dumps({
         "id": f"{args.user}/{args.slug}", "title": args.slug, "code_file": "run.py", "language": "python",
         "kernel_type": "script", "is_private": True, "enable_gpu": True, "enable_internet": True,
-        "machine_shape": "NvidiaTeslaT4", "dataset_sources": [f"{args.user}/{BUNDLE_SLUG}"],
+        "machine_shape": "NvidiaTeslaT4", "dataset_sources": [f"{args.user}/{BUNDLE_SLUGS[args.dataset]}"],
     }, indent=1))
     print(f"{episodes['total_episodes']} episodes, {episodes['total_frames']} frames; job {config['job']}, "
           f"{args.steps} steps; kernel files in {kernel_dir}")

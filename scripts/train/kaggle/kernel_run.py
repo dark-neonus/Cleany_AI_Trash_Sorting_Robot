@@ -50,7 +50,7 @@ def main():
                JOB_NAME=CONFIG["job"], STEPS=str(CONFIG["steps"]), SAVE_FREQ=str(CONFIG["save_freq"]),
                BATCH_SIZE=str(CONFIG["batch_size"]))
     # Stop before Kaggle's 12 h limit, so the checkpoints saved so far stay in the output
-    code = subprocess.run(["timeout", "11h", "bash", f"{ROOT}/scripts/train/train_act_dino.sh", "pick", *args],
+    code = subprocess.run(["timeout", "11h", "bash", f"{ROOT}/scripts/train/train_act_dino.sh", CONFIG.get("dataset", "pick"), *args],
                           env=env, cwd=ROOT).returncode
 
     # Optimizer states are 0.3 GB each: keep only the newest checkpoint's

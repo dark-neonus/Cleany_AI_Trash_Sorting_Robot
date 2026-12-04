@@ -387,6 +387,12 @@ Space / Esc / Backspace start, cancel and discard; the red button is the emergen
 screenshot of both cameras. The script drives the leader's gripper too (`start.drive_leader_gripper: true`, needs a 7.4 V servo there): every episode
 starts with the gripper about closed, as the pipeline starts the pick model (`grasp.policy_start_gripper`). Step by step and what the panel shows: [docs/pick-dataset.md](docs/pick-dataset.md).
 
+### How the training and comparison pipeline works: docs/training_pipeline.html
+
+[docs/training_pipeline.html](docs/training_pipeline.html) (open it in a browser) explains the next training round, all on Kaggle: dataset v2 with
+augmentation, YOLO vs a transformer detector (RT-DETR), YOLO vs DINO vs a fine-tuned ViT as the material classifier, 5-fold cross-validation
+by object, and the held-out test objects that no model sees in training. Commands: [docs/training.md](docs/training.md).
+
 ### How the pipeline works: pipeline.html
 
 [pipeline.html](pipeline.html) (open it in a browser, one self-contained file) is the explorable picture of the whole pipeline: every

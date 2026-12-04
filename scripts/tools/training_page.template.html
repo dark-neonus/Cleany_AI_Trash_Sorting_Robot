@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cleany: the training and comparison pipeline</title>
+<style>
+:root{--bg:#f3f5f8;--card:#fff;--ink:#1b2330;--muted:#5d6b7e;--line:#d3dae3;--data:#00897b;--det:#1e63d8;--cls:#7b3fc9;--act:#e8741a;--test:#c62828;--ok:#2e9d4f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1060px;margin:0 auto;padding:28px 20px 80px}h1{font-size:28px;margin:0 0 4px}h2{font-size:21px;margin:38px 0 10px}h3{font-size:16px;margin:0 0 6px}
+.sub{color:var(--muted);margin:0 0 22px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:12px 0}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;align-items:stretch}
+.step{border-radius:14px;color:#fff;padding:14px 16px}.step b{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.85}
+.step.data{background:var(--data)}.step.det{background:var(--det)}.step.cls{background:var(--cls)}.step.act{background:var(--act)}.step.test{background:var(--test)}
+.step p{margin:6px 0 0;font-size:14px;opacity:.95}table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.bar{display:inline-block;height:9px;border-radius:5px;background:var(--det);vertical-align:middle;margin-right:6px}.bar.c{background:var(--cls)}
+code,pre{font:13px ui-monospace,Menlo,Consolas,monospace;background:#eef1f5;border-radius:6px}code{padding:1px 5px}pre{padding:12px 14px;overflow:auto}
+.note{color:var(--muted);font-size:14px}.pending{color:var(--act);font-weight:600}.warn{border-left:4px solid var(--act);padding-left:12px}
+.best{font-weight:700;color:var(--ok)}.tag{font-size:11px;background:#e6ebf2;border-radius:10px;padding:2px 8px;color:var(--muted)}
+</style>
+</head>
+<body><main>
+<h1>Cleany: the training and comparison pipeline</h1>
+<p class="sub">Dataset v2 &rarr; augmentation &rarr; cross-validation by object &rarr; held-out test objects. Everything trains on Kaggle (T4), so it does not depend on the lab's power. Generated __DATE__ from <code>outputs/compare/results.json</code>.</p>
+
+<h2>1. The pipeline</h2>
+<div class="flow">
+  <div class="step data"><b>1 &middot; Data</b><p><code>pick_v2</code> episodes and frames (+ older <code>pick</code> frames), plus the Kaggle <em>Garbage Classification</em> photos as extra training data for the classifiers.</p></div>
+  <div class="step test"><b>2 &middot; Test set, locked</b><p>Held-out objects (<code>cleany_pick_v2_test</code>): never in training, never in a fold. Boxes from the tray change, checked by eye on all pictures.</p></div>
+  <div class="step det"><b>3 &middot; Detectors</b><p>YOLO vs RT-DETR (a transformer detector): one class, the item's box.</p></div>
+  <div class="step cls"><b>4 &middot; Classifiers</b><p>Material: YOLO-cls vs DINOv3 gallery (frozen ViT-B) vs a fine-tuned ViT-B.</p></div>
+  <div class="step act"><b>5 &middot; Pick model</b><p>ACT with a frozen DINOv3 ViT-S encoder on <code>pick_v2</code> (also gets the item's position). One run; measured on the arm.</p></div>
+</div>
+
+<h2>2. Protocol (why the numbers can be trusted)</h2>
+<div class="card"><ul>
+<li><b>Cross-validation on the rest:</b> <span id="folds">5</span>-fold, split by <em>object</em> and stratified by class (<code>StratifiedGroupKFold</code>), so an object seen in training is never in its own validation fold.</li>
+<li><b>Test objects are scored once</b>, by models trained on <em>all</em> the rest after the folds. No choice (epoch, threshold, model) uses them.</li>
+<li><b>Kaggle photos only on the training side</b> of each fold, so validation says how a model does on <em>our camera</em>. Each classifier also runs <em>own data only</em>, to show what the extra photos bring.</li>
+<li><b>Last-epoch weights</b> are scored, not the best epoch on the fold (that would let the fold choose the model).</li>
+<li><b>Augmentation, all models:</b> hue/saturation/brightness/contrast, grayscale, rotation, flips, scale, blur (detectors also mosaic). ACT: <code>scripts/config/augmentation.json</code>, no shift, because ACT needs exact pixel positions.</li>
+<li><b>ACT is not cross-validated:</b> one 50k-step run is hours of GPU, five would not fit Kaggle's weekly quota. It is judged on the arm with the test objects.</li>
+</ul><p class="note" id="datanote"></p></div>
+
+<h2>3. Detectors: YOLO vs a transformer (RT-DETR)</h2>
+<div id="det" class="card"><span class="pending">Results are not in yet: run <code>fetch_compare.py</code> and rebuild this page.</span></div>
+
+<h2>4. Classifiers: YOLO vs DINO vs transformer</h2>
+<div id="cls" class="card"><span class="pending">Results are not in yet.</span></div>
+
+<h2>5. Run it</h2>
+<pre>export KAGGLE_USER=&lt;your kaggle username&gt;
+scripts/dataset/sync.sh pull pick_v2                                   # data + test pictures
+.venv/bin/python scripts/train/kaggle/launch_compare.py --smoke        # minutes: does it run?
+.venv/bin/python scripts/train/kaggle/launch_compare.py                # detectors + classifiers, 5 folds
+.venv/bin/python scripts/train/kaggle/launch.py --dataset pick_v2      # ACT-DINO on dataset v2 (50k steps)
+kaggle kernels status $KAGGLE_USER/cleany-compare
+.venv/bin/python scripts/train/kaggle/fetch_compare.py                 # results.json
+.venv/bin/python scripts/tools/build_training_page.py                  # this page
+.venv/bin/python scripts/train/kaggle/fetch.py cleany-pick-v2-act-dino # ACT checkpoints</pre>
+<p class="note">Nothing here changes <code>config/default.yaml</code>: a winner is switched in by hand after it has also been tried on the arm.</p>
+</main>
+<script>
+const R = /*RESULTS*/null;
+const pct=x=>x==null?'–':(100*x).toFixed(1)+'%', f=(m)=>m?pct(m.mean)+' <span class="note">±'+(100*m.std).toFixed(1)+'</span>':'–';
+const name={yolo:'YOLO',rtdetr:'RT-DETR (transformer)',dino:'DINOv3 gallery',vit:'ViT-B fine-tuned'};
+function best(rows,key,hi=true){const v=rows.map(r=>r[key]);const t=hi?Math.max(...v):Math.min(...v);return rows.map(r=>r[key]===t)}
+if(R){
+ document.getElementById('folds').textContent=R.protocol.folds;
+ const d=R.detection, c=R.classification; let n='';
+ if(d) n+=`Detection data: ${d.data.item_frames} frames with an item (${d.data.objects} objects) + ${d.data.empty_frames} empty trays; test: ${d.data.test_frames} pictures of ${d.data.test_objects} objects. `;
+ if(c) n+=`Classification data: ${c.data.pick.samples} own crops (${c.data.pick.metal} metal, ${c.data.pick.plastic} plastic, ${c.data.pick.other} other; ${c.data.pick.objects} objects) + ${c.data.extra.samples} Kaggle photos; test: ${c.data.test.samples} crops of ${c.data.test.objects} objects` + (c.data.test.other?'.':' (no `other` test object is in the test repository yet, so `other` is not scored on test).');
+ if(R.protocol.smoke) n='<b>SMOKE RUN: tiny and meaningless, only checks that the pipeline runs.</b> '+n;
+ document.getElementById('datanote').innerHTML=n;
+ if(d&&d.folds){
+  const ks=Object.keys(d.folds); let h='<table><tr><th>Model</th><th>mAP50 (CV)</th><th>mAP50-95 (CV)</th><th>Recall (CV)</th><th>mAP50 TEST</th><th>mAP50-95 TEST</th><th>ms / image</th><th>Params</th></tr>';
+  for(const k of ks){const v=d.folds[k].val_mean_std,t=(d.test||{})[k]||{};h+=`<tr><td>${name[k]||k}</td><td>${f(v.map50)}</td><td>${f(v.map50_95)}</td><td>${f(v.recall)}</td><td>${pct(t.map50)}</td><td>${pct(t.map50_95)}</td><td>${t.ms_per_image!=null?t.ms_per_image.toFixed(1):'–'}</td><td>${t.params_m!=null?t.params_m+' M':'–'}</td></tr>`}
+  document.getElementById('det').innerHTML=h+'</table><p class="note">CV = mean ± std over folds on our own frames. TEST = held-out objects, one score. Time is on the Kaggle T4.</p>';
+ }
+ if(c&&c.folds){
+  let h='';
+  for(const variant of Object.keys(c.folds)){
+   const label=variant==='with_kaggle'?'Trained on our crops + Kaggle photos':'Trained on our crops only';
+   h+=`<h3>${label}</h3><table><tr><th>Model</th><th>Accuracy (CV)</th><th>Wrong bin (CV)</th><th>Sorted right (CV)</th><th>Macro F1 (CV)</th><th>Accuracy TEST</th><th>Wrong bin TEST</th><th>Sorted right TEST</th></tr>`;
+   for(const m of Object.keys(c.folds[variant])){const v=c.folds[variant][m].mean_std,t=((c.test||{})[variant]||{})[m]||{};
+    h+=`<tr><td>${name[m]||m}</td><td>${f(v.accuracy)}</td><td>${f(v.wrong_bin)}</td><td>${f(v.sorted_right)}</td><td>${f(v.macro_f1)}</td><td>${pct(t.accuracy)}</td><td>${pct(t.wrong_bin)}</td><td>${pct(t.sorted_right)}</td></tr>`}
+   h+='</table>';
+  }
+  document.getElementById('cls').innerHTML=h+'<p class="note"><b>Wrong bin</b> = an item put into the metal or plastic bin that is not that material: the costly mistake (it contaminates the bin). Folds of our own crops are small and unbalanced (one can design is most of the metal), so read the ± as well as the mean.</p>';
+ }
+}
+</script>
+</body></html>
