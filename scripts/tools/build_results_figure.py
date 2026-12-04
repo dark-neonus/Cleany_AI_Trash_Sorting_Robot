@@ -1,0 +1,501 @@
+"""One image with the state of the data and the models: train and test objects (with a picture each and how
+much was recorded of them), the size of every dataset (ACT episodes, YOLO frames, DINO gallery, object library),
+how the DINO classifier sorts the held-out TEST pictures, and the YOLO detector's metrics.
+
+Usage:
+    python scripts/tools/build_results_figure.py [--dataset pick_v2] [--yolo PATH|latest] [--out PATH]
+                                                 [--device cuda] [--skip-yolo-val] [--max-test N]
+
+Everything is read from the local files (pull first: scripts/dataset/sync.sh pull pick_v2, then
+scripts/tools/build_gallery.sh --crops data/pick_v2/items/crops):
+  objects/{train,test}/<id>/item.yaml  the library; the picture of an object is its record at position l17 (lying
+                                       in the centre, top toward the top of the picture) or else its first record,
+                                       cut from the front frame; test objects: their l17 test picture, or thumb.jpg
+  <dataset>/items/records.jsonl        episodes per object
+  <dataset>/test_images/               the TEST pictures (front camera, arm at home): every one is classified
+  <dataset>/items/yolo/                labelled front frames: the detector is validated on them
+  models/dino/gallery.npz              the DINO gallery
+
+Classifier: the pipeline's own steps on each test picture: YOLO boxes -> the box that really changed against the
+empty tray (as the trigger does) -> crop (pad from config/box_pipeline.yaml) -> DINO embedding -> gallery rule.
+It is counted as `right bin`, `sent to other` (safe: a person sorts it) or `wrong bin`. How to grade it is not
+decided, so no single score is made up: the three counts are shown per object and overall.
+YOLO: one-class detector; the boxes of every label class are scored as one class `item`. Its own validation
+numbers (stored in the weights by Ultralytics) are shown too. A detector trained before the frames were
+recorded has not seen them, so its score on them is a fair one (the figure says which weights, and when).
+"""
+
+import argparse
+import json
+import sys
+import tempfile
+from collections import Counter, defaultdict
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+import yaml
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(PROJECT_ROOT / "scripts" / "common"))
+
+PICTURE_POSITION = "l17"  # centre arm up: lying in the centre, top toward the top of the picture
+CLASS_COLOR = {"metal": "#3c8dde", "plastic": "#3fae49", "other": "#8a8a8a"}
+RIGHT, OTHER, WRONG = "#2e9d57", "#e0a526", "#d64545"
+
+
+# ---------------------------------------------------------------- data
+def read_jsonl(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.exists() else []
+
+
+def load_objects() -> dict[str, dict]:
+    """id -> item.yaml plus its `split` (the folder it is in)."""
+    objects = {}
+    for split in ("train", "test"):
+        for path in sorted((PROJECT_ROOT / "objects" / split).glob("*/item.yaml")):
+            item = yaml.safe_load(path.read_text())
+            item["split"], item["dir"] = split, path.parent
+            objects[item["id"]] = item
+    return objects
+
+
+def crop_box(frame: np.ndarray, box, pad: float = 0.15):
+    from box_logic import crop_box as cut
+
+    return cut(frame, box, pad)
+
+
+def load_rgb(path: Path) -> np.ndarray:
+    from PIL import Image
+
+    return np.asarray(Image.open(path).convert("RGB"))
+
+
+# ---------------------------------------------------------------- detector
+def changed_share(frame: np.ndarray, reference: np.ndarray, box) -> float:
+    """Share of the box whose colour differs from the empty tray (a stand-in for the pipeline's trigger rule)."""
+    import cv2
+
+    x0, y0, x1, y1 = (int(v) for v in box)
+    diff = np.abs(cv2.GaussianBlur(frame, (9, 9), 0).astype(int) - cv2.GaussianBlur(reference, (9, 9), 0).astype(int))
+    region = diff[max(y0, 0):y1, max(x0, 0):x1]
+    return float((region.max(axis=2) > 40).mean()) if region.size else 0.0
+
+
+def empty_reference(dataset: Path) -> np.ndarray | None:
+    frames = sorted((dataset / "items" / "yolo" / "images").glob("empty_*.jpg"))
+    if not frames:
+        return None
+    return np.median(np.stack([load_rgb(path) for path in frames[:15]]), axis=0).astype(np.uint8)
+
+
+def evaluate_classifier(dataset: Path, objects: dict, yolo_path: str, device: str, max_test: int | None) -> dict:
+    """Classify every TEST picture. Returns per-object counts and each picture's decision and crop box."""
+    from dino_classifier import Classifier
+    from yolo_boxes import YoloBoxes
+
+    config = yaml.safe_load((PROJECT_ROOT / "config" / "box_pipeline.yaml").read_text())
+    detector = YoloBoxes(yolo_path, config["detector"]["conf"], device)
+    classifier = Classifier(config["classifier"], device, PROJECT_ROOT)
+    pad = config["classifier"].get("crop_pad", 0.15)
+    reference = empty_reference(dataset)
+    share_min = config.get("trigger", {}).get("min_changed_share", 0.2)
+
+    pictures = read_jsonl(dataset / "test_images" / "manifest.jsonl")
+    if max_test:
+        pictures = pictures[:max_test]
+    results, no_box = [], Counter()
+    for n, entry in enumerate(pictures):
+        item = objects.get(entry["item_id"])
+        path = dataset / "test_images" / entry["item_id"] / f"{entry['position']}_front.jpg"
+        if item is None or not path.exists():
+            continue
+        frame = load_rgb(path)
+        boxes = detector(frame)
+        if reference is not None:  # the arm hangs into the view and is in the reference too: keep what changed
+            boxes = [b for b in boxes if changed_share(frame, reference, b["box"]) >= share_min]
+        truth = item["class"]
+        record = {"item": entry["item_id"], "position": entry["position"], "truth": truth, "box": None}
+        if not boxes:
+            no_box[entry["item_id"]] += 1
+            record["predicted"] = "other"
+            record["why"] = "no box"
+        else:
+            best = max(boxes, key=lambda b: b["conf"])
+            crop = crop_box(frame, best["box"], pad)
+            decision = classifier.classify([crop]) if crop is not None else None
+            record["box"] = best["box"]
+            record["predicted"] = decision.cls if decision else "other"
+            record["why"] = decision.reason if decision else "tiny box"
+        results.append(record)
+        if n % 25 == 0:
+            print(f"  classified {n + 1}/{len(pictures)}", flush=True)
+    per_object = defaultdict(lambda: {"right": 0, "other": 0, "wrong": 0})
+    for r in results:
+        kind = "right" if r["predicted"] == r["truth"] else "other" if r["predicted"] == "other" else "wrong"
+        if r["truth"] == "other":  # an unknown item must stay out of both bins
+            kind = "right" if r["predicted"] == "other" else "wrong"
+        r["kind"] = kind
+        per_object[r["item"]][kind] += 1
+    return {"pictures": results, "per_object": dict(per_object), "no_box": dict(no_box),
+            "max_distance": config["classifier"]["max_distance"], "backbone": classifier.embedder.backbone}
+
+
+def validate_detector(dataset: Path, yolo_path: str, device: str) -> dict | None:
+    """Ultralytics validation of the weights on the dataset's labelled frames, as one class."""
+    from ultralytics import YOLO
+
+    frames = dataset / "items" / "yolo"
+    labels = sorted((frames / "labels").glob("*.txt"))
+    if not labels:
+        return None
+    with tempfile.TemporaryDirectory(prefix="yolo_val_") as tmp:
+        root = Path(tmp)
+        (root / "images" / "val").mkdir(parents=True)
+        (root / "labels" / "val").mkdir(parents=True)
+        boxes = 0
+        for label in labels:
+            image = frames / "images" / f"{label.stem}.jpg"
+            if not image.exists():
+                continue
+            lines = ["0 " + line.split(maxsplit=1)[1] for line in label.read_text().splitlines() if line.strip()]
+            boxes += len(lines)
+            (root / "images" / "val" / image.name).symlink_to(image)
+            (root / "labels" / "val" / label.name).write_text("".join(f"{line}\n" for line in lines))
+        (root / "data.yaml").write_text(f"path: {root}\ntrain: images/val\nval: images/val\nnames:\n  0: item\n")
+        metrics = YOLO(yolo_path).val(data=str(root / "data.yaml"), device=device, verbose=False, plots=False,
+                                      project=str(root / "runs"), name="val")
+    box = metrics.box
+    return {"images": len(list((root / "labels" / "val").glob("*"))) if False else len(labels), "boxes": boxes,
+            "precision": float(box.mp), "recall": float(box.mr), "mAP50": float(box.map50),
+            "mAP75": float(box.map75), "mAP50-95": float(box.map)}
+
+
+def checkpoint_metrics(yolo_path: str) -> tuple[dict | None, dict]:
+    """The numbers Ultralytics stored in the weights (its own val split) and the training settings."""
+    import torch
+
+    checkpoint = torch.load(yolo_path, weights_only=False, map_location="cpu")
+    return checkpoint.get("train_metrics"), checkpoint.get("train_args", {})
+
+
+# ---------------------------------------------------------------- counts
+def dataset_counts(dataset: Path, records: list[dict]) -> dict:
+    import pandas as pd
+
+    info = json.loads((dataset / "episodes" / "meta" / "info.json").read_text())
+    episodes = pd.concat([pd.read_parquet(f) for f in (dataset / "episodes" / "meta" / "episodes").rglob("*.parquet")])
+    yolo_frames = read_jsonl(dataset / "items" / "yolo" / "frames.jsonl")
+    labels = list((dataset / "items" / "yolo" / "labels").glob("*.txt"))
+    boxes = sum(1 for p in labels for line in p.read_text().splitlines() if line.strip())
+    crops = {c.name: len(list(c.glob("*.jpg"))) for c in (dataset / "items" / "crops").glob("*") if c.is_dir()}
+    gallery = np.load(PROJECT_ROOT / "models" / "dino" / "gallery.npz", allow_pickle=True)
+    test_pictures = read_jsonl(dataset / "test_images" / "manifest.jsonl")
+    return {
+        "episodes": len(episodes), "frames": int(episodes["length"].sum()), "fps": info.get("fps", 30),
+        "episodes_by_material": dict(Counter(r["material"] for r in records if r.get("kind") == "episode")),
+        "yolo_images": len(yolo_frames), "yolo_empty": sum(1 for f in yolo_frames if f.get("kind") == "empty_tray"),
+        "yolo_boxes": boxes, "crops": crops, "gallery_embeddings": int(len(gallery["labels"])),
+        "gallery_objects": len(set(gallery["groups"].tolist())),
+        "test_pictures": len(test_pictures), "test_objects_pictured": len({p["item_id"] for p in test_pictures}),
+    }
+
+
+# ---------------------------------------------------------------- pictures of the objects
+def object_pictures(objects: dict, records: list[dict], dataset: Path, eval_result: dict | None) -> dict:
+    """id -> RGB picture: l17 (or first) record's crop for train, l17 test picture's box for test, else thumb."""
+    pictures = {}
+    frames = dataset / "items" / "yolo" / "images"
+    first = {}
+    for r in records:
+        item = r.get("item_id")
+        if item and r.get("item_box") and (frames / f"pick_{r['time']}.jpg").exists():
+            if item not in first or (r.get("position") == PICTURE_POSITION and first[item].get("position") != PICTURE_POSITION):
+                first[item] = r
+    test_box = {}
+    if eval_result:
+        for p in eval_result["pictures"]:
+            if p["box"] and (p["item"] not in test_box or p["position"] == PICTURE_POSITION):
+                if p["item"] not in test_box or test_box[p["item"]][0] != PICTURE_POSITION:
+                    test_box[p["item"]] = (p["position"], p["box"])
+    for item_id, item in objects.items():
+        image = None
+        if item["split"] == "train" and item_id in first:
+            r = first[item_id]
+            image = crop_box(load_rgb(frames / f"pick_{r['time']}.jpg"), r["item_box"], 0.1)
+        elif item["split"] == "test" and item_id in test_box:
+            position, box = test_box[item_id]
+            image = crop_box(load_rgb(dataset / "test_images" / item_id / f"{position}_front.jpg"), box, 0.1)
+        if image is None:
+            for name in ("tray.jpg", "thumb.jpg"):
+                if (item["dir"] / name).exists():
+                    image = load_rgb(item["dir"] / name)
+                    break
+        pictures[item_id] = image
+    return pictures
+
+
+# ---------------------------------------------------------------- drawing
+def draw(figure_data: dict, out: Path):
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.gridspec import GridSpec
+
+    d = figure_data
+    plt.rcParams.update({"font.family": "DejaVu Sans", "axes.edgecolor": "#444", "text.color": "#1d1d1f"})
+    fig = plt.figure(figsize=(30, 33), dpi=100, facecolor="white")
+    grid = GridSpec(4, 1, figure=fig, height_ratios=[1.6, 3.6, 15.5, 10.5], hspace=0.07, left=0.025, right=0.975,
+                    top=0.98, bottom=0.03)
+
+    # --- title
+    ax = fig.add_subplot(grid[0])
+    ax.axis("off")
+    ax.text(0, 0.78, "Cleany: data, objects and model results", fontsize=44, fontweight="bold", va="center")
+    ax.text(0, 0.30, f"{d['when']}   |   dataset {d['dataset']}   |   detector {d['yolo_name']}   |   "
+                     f"pick model {d['act_name']}   |   classifier {d['backbone']}", fontsize=17, color="#555", va="center")
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+
+    # --- the four datasets / models
+    c = d["counts"]
+    cards = [
+        ("ACT pick model", f"{c['episodes']}", "episodes",
+         [f"{c['frames']:,} frames at {c['fps']} fps ({c['frames'] / c['fps'] / 60:.0f} min)",
+          "  ".join(f"{k} {v}" for k, v in sorted(c["episodes_by_material"].items())),
+          f"{d['train_recorded']} of {d['n_train']} train objects recorded"]),
+        ("YOLO detector", f"{c['yolo_images']}", "labelled frames",
+         [f"{c['yolo_boxes']} boxes, {c['yolo_empty']} empty-tray frames", "one class: item",
+          "val split: every 5th frame"]),
+        ("DINO gallery", f"{c['gallery_embeddings']}", "embeddings",
+         [f"from {sum(c['crops'].values())} crops: " + "  ".join(f"{k} {v}" for k, v in sorted(c["crops"].items())),
+          f"{c['gallery_objects']} train objects in the gallery", "TEST objects never enter it"]),
+        ("Object library", f"{d['n_train'] + d['n_test']}", "objects",
+         [f"{d['n_train']} train, {d['n_test']} test ({d['n_test_pictured']} with pictures so far)",
+          "  ".join(f"{k} {v}" for k, v in sorted(d['class_counts'].items())),
+          f"{c['test_pictures']} test pictures taken"]),
+    ]
+    sub = grid[1].subgridspec(1, 4, wspace=0.03)
+    for i, (title, number, unit, lines) in enumerate(cards):
+        ax = fig.add_subplot(sub[i])
+        ax.set_facecolor("#f4f5f7")
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+        ax.text(0.05, 0.88, title, fontsize=24, fontweight="bold", va="center", transform=ax.transAxes)
+        ax.text(0.05, 0.64, number, fontsize=58, fontweight="bold", va="center", color="#1a56a0", transform=ax.transAxes)
+        ax.text(0.05, 0.43, unit, fontsize=22, va="center", color="#444", transform=ax.transAxes)
+        for j, line in enumerate(lines):
+            ax.text(0.05, 0.28 - j * 0.095, line, fontsize=15, va="center", color="#333", transform=ax.transAxes)
+
+    # --- objects
+    objects_grid = grid[2].subgridspec(1, 2, width_ratios=[12, 5], wspace=0.05)
+    for side, (split, columns) in enumerate((("train", 12), ("test", 5))):
+        ids = d["ids"][split]
+        rows = max(int(np.ceil(len(d["ids"][sp]) / col)) for sp, col in (("train", 12), ("test", 5)))  # equal tile size
+        cell = objects_grid[side].subgridspec(rows + 1, columns, height_ratios=[0.9] + [1] * rows,
+                                              hspace=0.42, wspace=0.1)
+        head = fig.add_subplot(cell[0, :])
+        head.axis("off")
+        label = "TRAIN objects" if split == "train" else "TEST objects (held out)"
+        recorded = d["recorded"]
+        head.set_xlim(0, 1)
+        head.set_ylim(0, 1)
+        head.text(0, 0.72, f"{label}: {len(ids)}", fontsize=28, fontweight="bold", va="center")
+        head.text(0, 0.38, "picture: the object lying in the centre, top up (l17), else its first record\n"
+                           "number under the name: episodes (train) / test pictures (test)", fontsize=13,
+                  color="#555", va="center", linespacing=1.5)
+        for k, cls_name in enumerate(("metal", "plastic", "other")):
+            head.add_patch(plt.Rectangle((0.0 + k * 0.17, 0.0), 0.02, 0.1, color=CLASS_COLOR[cls_name], clip_on=False))
+            head.text(0.025 + k * 0.17, 0.05, cls_name, fontsize=13, va="center")
+        for n, item_id in enumerate(ids):
+            ax = fig.add_subplot(cell[1 + n // columns, n % columns])
+            item = d["objects"][item_id]
+            image = d["pictures"].get(item_id)
+            ax.set_xticks([])
+            ax.set_yticks([])
+            ax.set_facecolor("#e9eaee")
+            ax.set_box_aspect(1)  # square tiles; the picture keeps its own proportions inside
+            for spine in ax.spines.values():
+                spine.set_edgecolor(CLASS_COLOR[item["class"]])
+                spine.set_linewidth(5)
+            if image is not None:
+                ax.imshow(image, aspect="equal")
+            count = recorded.get(item_id, 0)
+            ax.set_title(f"{item_id[:19]}\n{count}", fontsize=10, pad=3, color="#1d1d1f" if count else "#aaa",
+                         fontweight="bold" if count else "normal")
+    # --- results
+    results = grid[3].subgridspec(1, 2, width_ratios=[1.35, 1], wspace=0.12)
+    draw_classifier(fig, results[0], d)
+    draw_detector(fig, results[1], d)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=100, facecolor="white")
+    plt.close(fig)
+    print(f"Saved {out}")
+
+
+def shift(ax, share: float):
+    """Leave `share` of the axes' width on the left for the labels, and keep the bottom for the notes."""
+    pos = ax.get_position()
+    ax.set_position([pos.x0 + pos.width * share, pos.y0 + pos.height * 0.14, pos.width * (1 - share),
+                     pos.height * 0.72])
+
+
+def draw_classifier(fig, spec, d):
+    cls = d["classifier"]
+    ax = fig.add_subplot(spec)
+    shift(ax, 0.30)
+    per = cls["per_object"] if cls else {}
+    ids = [i for i in d["ids"]["test"] if i in per]
+    ax.set_title("DINO classifier on the TEST pictures (front camera, arm at home)", fontsize=24,
+                 fontweight="bold", loc="left", pad=62, x=-0.40)
+    if not cls or not ids:
+        ax.text(0.5, 0.5, "no test pictures recorded yet", ha="center", fontsize=22, transform=ax.transAxes)
+        ax.axis("off")
+        return
+    total = {k: sum(per[i][k] for i in ids) for k in ("right", "other", "wrong")}
+    n_all = sum(total.values())
+    rows = ids + ["ALL TEST PICTURES"]
+    values = [per[i] for i in ids] + [total]
+    y = np.arange(len(rows))[::-1]
+    left = np.zeros(len(rows))
+    for key, colour, name in (("right", RIGHT, "right bin"), ("other", OTHER, "sent to other (a person sorts it)"),
+                              ("wrong", WRONG, "wrong bin")):
+        share = np.array([v[key] / max(sum(v.values()), 1) * 100 for v in values])
+        ax.barh(y, share, left=left, color=colour, height=0.62, label=name)
+        for yi, s, l, v in zip(y, share, left, values):
+            if s >= 7:
+                ax.text(l + s / 2, yi, f"{s:.0f}%\n{v[key]}", ha="center", va="center", color="white", fontsize=13,
+                        fontweight="bold")
+        left += share
+    ax.set_yticks(y)
+    labels = [f"{i}  ({d['objects'][i]['class']}, {sum(per[i].values())} pic.)" for i in ids]
+    labels.append(f"ALL  ({n_all} pictures)")
+    ax.set_yticklabels(labels, fontsize=14)
+    ax.get_yticklabels()[-1].set_fontweight("bold")
+    ax.set_xlim(0, 100)
+    ax.set_xlabel("% of the object's test pictures", fontsize=14)
+    ax.tick_params(axis="x", labelsize=13)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=3, fontsize=14, frameon=False)
+    notes = [f"rule: nearest {3} gallery crops, other if farther than {cls['max_distance']}",
+             "how to grade it is not decided: the three shares are shown, no single score"]
+    if cls["no_box"]:
+        notes.append("no YOLO box found (counted as sent to other): " +
+                     ", ".join(f"{k} {v}" for k, v in cls["no_box"].items()))
+    ax.text(-0.40, -0.12, "\n".join(notes), transform=ax.transAxes, fontsize=13, color="#555", va="top")
+
+
+def draw_detector(fig, spec, d):
+    ax = fig.add_subplot(spec)
+    shift(ax, 0.12)
+    ax.set_title("YOLO detector metrics (box, one class `item`)", fontsize=24, fontweight="bold", loc="left", pad=62,
+                 x=-0.12)
+    series = []
+    if d["yolo_val"]:
+        v = d["yolo_val"]
+        series.append((f"on {v['images']} {d['dataset']} frames ({v['boxes']} boxes)", "#1a56a0",
+                       [v["precision"], v["recall"], v["mAP50"], v["mAP75"], v["mAP50-95"]]))
+    if d["yolo_checkpoint"]:
+        m = d["yolo_checkpoint"]
+        series.append(("Ultralytics val of the training run (its own split)", "#9db8d9",
+                       [m["metrics/precision(B)"], m["metrics/recall(B)"], m["metrics/mAP50(B)"], None,
+                        m["metrics/mAP50-95(B)"]]))
+    names = ["precision", "recall", "mAP50", "mAP75", "mAP50-95"]
+    height = 0.38
+    y = np.arange(len(names))[::-1]
+    for k, (label, colour, values) in enumerate(series):
+        offset = (k - (len(series) - 1) / 2) * height
+        for yi, value in zip(y, values):
+            if value is None:
+                continue
+            ax.barh(yi + offset, value, height=height * 0.92, color=colour, label=label if yi == y[0] else None)
+            ax.text(value + 0.012, yi + offset, f"{value:.3f}", va="center", fontsize=15, fontweight="bold")
+    ax.set_yticks(y)
+    ax.set_yticklabels(names, fontsize=17)
+    ax.set_xlim(0, 1.12)
+    ax.tick_params(axis="x", labelsize=13)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=1, fontsize=14, frameon=False)
+    notes = []
+    if d["yolo_detect"] is not None:
+        notes.append(f"test pictures with a box that changed against the empty tray: {d['yolo_detect']:.0%} "
+                     f"(no labels: no mAP on them)")
+    notes.append("mAP50 / mAP75: boxes counted right at IoU 0.5 / 0.75; mAP50-95: mean over IoU 0.5 ... 0.95")
+    notes.append("the training run's split holds objects that are also in train: optimistic")
+    ax.text(-0.12, -0.12, "\n".join(notes), transform=ax.transAxes, fontsize=13, color="#555", va="top")
+
+
+# ---------------------------------------------------------------- main
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--dataset", default="pick_v2")
+    parser.add_argument("--yolo", default="latest", help="path of a best.pt, a Hub repo id, or `latest` (newest)")
+    parser.add_argument("--act", default="latest-v2", help="name shown for the pick model (latest, latest-v2 or a repo id)")
+    parser.add_argument("--out", type=Path, default=PROJECT_ROOT / "outputs" / "results" / "results_overview.png")
+    parser.add_argument("--device", default=None)
+    parser.add_argument("--skip-yolo-val", action="store_true")
+    parser.add_argument("--skip-classifier", action="store_true")
+    parser.add_argument("--max-test", type=int, default=None, help="classify only the first N test pictures")
+    args = parser.parse_args()
+
+    import torch
+
+    device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
+    dataset = PROJECT_ROOT / "data" / args.dataset
+    from models import latest, resolve
+
+    if args.yolo == "latest":
+        from huggingface_hub import hf_hub_download
+
+        yolo_name = latest("yolo")
+        yolo_path = hf_hub_download(yolo_name, "best.pt")
+    else:
+        yolo_name, yolo_path = args.yolo, resolve(args.yolo) if args.yolo.count("/") != 2 else resolve(args.yolo)
+    act_name = latest("pick_v2" if args.act == "latest-v2" else "pick") if args.act in ("latest", "latest-v2") else args.act
+    print(f"device {device}; detector {yolo_name}; pick model {act_name}")
+
+    objects = load_objects()
+    records = read_jsonl(dataset / "items" / "records.jsonl")
+    recorded = Counter(r["item_id"] for r in records if r.get("item_id") and r.get("kind") == "episode")
+    recorded.update(Counter(p["item_id"] for p in read_jsonl(dataset / "test_images" / "manifest.jsonl")))
+    counts = dataset_counts(dataset, records)
+
+    classifier = None if args.skip_classifier else evaluate_classifier(dataset, objects, yolo_path, device, args.max_test)
+    yolo_val = None if args.skip_yolo_val else validate_detector(dataset, yolo_path, device)
+    checkpoint, _ = checkpoint_metrics(yolo_path)
+    detect = None
+    if classifier and classifier["pictures"]:
+        detect = sum(1 for p in classifier["pictures"] if p["box"]) / len(classifier["pictures"])
+
+    ids = {split: [i for i, o in objects.items() if o["split"] == split] for split in ("train", "test")}
+    # recorded objects first, then the rest alphabetically within their class
+    for split in ids:
+        ids[split].sort(key=lambda i: (-recorded.get(i, 0) > 0, objects[i]["class"], i))
+    figure_data = {
+        "when": datetime.now().strftime("%Y-%m-%d %H:%M"), "dataset": args.dataset, "yolo_name": yolo_name.split("/")[-1],
+        "act_name": act_name.split("/")[-1], "backbone": (classifier or {}).get("backbone", "facebook/dinov3-vitb16"),
+        "objects": objects, "ids": ids, "recorded": dict(recorded), "counts": counts,
+        "n_train": len(ids["train"]), "n_test": len(ids["test"]),
+        "train_recorded": sum(1 for i in ids["train"] if recorded.get(i)),
+        "n_test_pictured": sum(1 for i in ids["test"] if recorded.get(i)),
+        "class_counts": dict(Counter(o["class"] for o in objects.values())),
+        "pictures": object_pictures(objects, records, dataset, classifier),
+        "classifier": classifier, "yolo_val": yolo_val, "yolo_checkpoint": checkpoint, "yolo_detect": detect,
+    }
+    draw(figure_data, args.out)
+    summary = args.out.with_suffix(".json")
+    summary.write_text(json.dumps({k: figure_data[k] for k in ("when", "dataset", "yolo_name", "act_name", "counts",
+                                   "yolo_val", "yolo_checkpoint", "yolo_detect")} |
+                                  {"classifier": classifier and {k: v for k, v in classifier.items() if k != "pictures"}},
+                                  indent=2, default=str) + "\n")
+    print(f"Saved {summary}")
+
+
+if __name__ == "__main__":
+    main()
