@@ -202,6 +202,57 @@ def dataset_counts(dataset: Path, records: list[dict]) -> dict:
     }
 
 
+def folder_size(path: Path) -> int:
+    return sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) if path.exists() else 0
+
+
+def human(size: float) -> str:
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            return f"{size:.0f} {unit}" if unit in ("B", "KB") else f"{size:.1f} {unit}"
+        size /= 1024
+
+
+def count_images(path: Path) -> int:
+    return len(list(path.rglob("*.jpg"))) if path.exists() else 0
+
+
+def episode_stats(dataset: Path) -> tuple[int, float]:
+    """Episodes and minutes of the LeRobot dataset."""
+    import pandas as pd
+
+    files = list((dataset / "episodes" / "meta" / "episodes").rglob("*.parquet"))
+    if not files:
+        return 0, 0.0
+    fps = json.loads((dataset / "episodes" / "meta" / "info.json").read_text()).get("fps", 30)
+    episodes = pd.concat([pd.read_parquet(f) for f in files])
+    return len(episodes), float(episodes["length"].sum()) / fps / 60
+
+
+def dataset_rows(dataset: Path, objects: dict) -> list[dict]:
+    """Rows of the statistics table: recordings, pictures, minutes and size on disk of every part of the data."""
+    rows = []
+    for name in ("pick", dataset.name):  # the v1 pilot data (if it is on this machine), then the chosen dataset
+        root = dataset.parent / name
+        if name == dataset.name and rows and name == "pick":
+            continue
+        episodes, minutes = episode_stats(root)
+        if not episodes:
+            continue
+        pictures = count_images(root / "items" / "yolo" / "images") + count_images(root / "items" / "crops")
+        size = folder_size(root / "episodes") + folder_size(root / "items")
+        rows.append({"name": f"{name} train" + (" (pilot, v1)" if name == "pick" else ""), "recordings": episodes,
+                     "pictures": pictures, "minutes": minutes, "size": size, "note": "episodes + YOLO frames + crops"})
+    test = dataset / "test_images"
+    if test.exists():
+        rows.append({"name": f"{dataset.name} test", "recordings": 0, "pictures": count_images(test), "minutes": 0.0,
+                     "size": folder_size(test), "note": "front + wrist pictures of held-out objects"})
+    objects_dir = PROJECT_ROOT / "objects"
+    rows.append({"name": "object library", "recordings": 0, "pictures": count_images(objects_dir), "minutes": 0.0,
+                 "size": folder_size(objects_dir), "note": f"{len(objects)} objects: item.yaml + photos", "library": True})
+    return rows
+
+
 # ---------------------------------------------------------------- pictures of the objects
 def object_pictures(objects: dict, records: list[dict], dataset: Path, eval_result: dict | None) -> dict:
     """id -> RGB picture: l17 (or first) record's crop for train, l17 test picture's box for test, else thumb."""
@@ -247,7 +298,7 @@ def draw(figure_data: dict, out: Path):
     d = figure_data
     plt.rcParams.update({"font.family": "DejaVu Sans", "axes.edgecolor": "#444", "text.color": "#1d1d1f"})
     fig = plt.figure(figsize=(30, 33), dpi=100, facecolor="white")
-    grid = GridSpec(4, 1, figure=fig, height_ratios=[1.6, 3.6, 15.5, 10.5], hspace=0.07, left=0.025, right=0.975,
+    grid = GridSpec(5, 1, figure=fig, height_ratios=[1.6, 3.6, 3.9, 15.5, 10.5], hspace=0.07, left=0.025, right=0.975,
                     top=0.98, bottom=0.03)
 
     # --- title
@@ -292,7 +343,8 @@ def draw(figure_data: dict, out: Path):
             ax.text(0.05, 0.28 - j * 0.095, line, fontsize=15, va="center", color="#333", transform=ax.transAxes)
 
     # --- objects
-    objects_grid = grid[2].subgridspec(1, 2, width_ratios=[12, 5], wspace=0.05)
+    draw_stats(fig, grid[2], d["stats"])
+    objects_grid = grid[3].subgridspec(1, 2, width_ratios=[12, 5], wspace=0.05)
     for side, (split, columns) in enumerate((("train", 12), ("test", 5))):
         ids = d["ids"][split]
         rows = max(int(np.ceil(len(d["ids"][sp]) / col)) for sp, col in (("train", 12), ("test", 5)))  # equal tile size
@@ -328,13 +380,44 @@ def draw(figure_data: dict, out: Path):
             ax.set_title(f"{item_id[:19]}\n{count}", fontsize=10, pad=3, color="#1d1d1f" if count else "#aaa",
                          fontweight="bold" if count else "normal")
     # --- results
-    results = grid[3].subgridspec(1, 2, width_ratios=[1.35, 1], wspace=0.12)
+    results = grid[4].subgridspec(1, 2, width_ratios=[1.35, 1], wspace=0.12)
     draw_classifier(fig, results[0], d)
     draw_detector(fig, results[1], d)
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, dpi=100, facecolor="white")
     plt.close(fig)
     print(f"Saved {out}")
+
+
+def draw_stats(fig, spec, rows):
+    """The statistics table: one line per part of the data, and the totals."""
+    ax = fig.add_subplot(spec)
+    ax.axis("off")
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    columns = [("Data", 0.0, "left"), ("Recordings", 0.30, "right"), ("Pictures", 0.40, "right"),
+               ("Recorded time", 0.53, "right"), ("Size on disk", 0.65, "right"), ("What", 0.68, "left")]
+    top = 0.90
+    ax.text(0, 1.0, "Statistics", fontsize=28, fontweight="bold", va="center")
+    for name, x, align in columns:
+        ax.text(x, top - 0.07, name, fontsize=16, fontweight="bold", ha=align, va="center", color="#555")
+    ax.plot([0, 1], [top - 0.15] * 2, color="#bbb", lw=1.5)
+    data = [r for r in rows if not r.get("library")]
+    total = {"name": "TOTAL data (without library)", "recordings": sum(r["recordings"] for r in data),
+             "pictures": sum(r["pictures"] for r in data), "minutes": sum(r["minutes"] for r in data),
+             "size": sum(r["size"] for r in data), "note": ""}
+    lines = [(r, False) for r in rows] + [(total, True)]
+    step = (top - 0.22) / max(len(lines), 1)
+    for k, (r, bold) in enumerate(lines):
+        y = top - 0.24 - k * step
+        weight = "bold" if bold else "normal"
+        cells = [r["name"], f"{r['recordings']:,}" if r["recordings"] else "-", f"{r['pictures']:,}",
+                 f"{r['minutes']:.1f} min" if r["minutes"] else "-", human(r["size"]), r["note"]]
+        for (name, x, align), text in zip(columns, cells):
+            ax.text(x, y, text, fontsize=17 if name != "What" else 14, fontweight=weight, ha=align, va="center",
+                    color="#555" if name == "What" else "#1d1d1f")
+        if bold:
+            ax.plot([0, 1], [y + step * 0.5] * 2, color="#bbb", lw=1.5)
 
 
 def shift(ax, share: float):
@@ -485,13 +568,13 @@ def main():
         "train_recorded": sum(1 for i in ids["train"] if recorded.get(i)),
         "n_test_pictured": sum(1 for i in ids["test"] if recorded.get(i)),
         "class_counts": dict(Counter(o["class"] for o in objects.values())),
-        "pictures": object_pictures(objects, records, dataset, classifier),
+        "pictures": object_pictures(objects, records, dataset, classifier), "stats": dataset_rows(dataset, objects),
         "classifier": classifier, "yolo_val": yolo_val, "yolo_checkpoint": checkpoint, "yolo_detect": detect,
     }
     draw(figure_data, args.out)
     summary = args.out.with_suffix(".json")
     summary.write_text(json.dumps({k: figure_data[k] for k in ("when", "dataset", "yolo_name", "act_name", "counts",
-                                   "yolo_val", "yolo_checkpoint", "yolo_detect")} |
+                                   "yolo_val", "yolo_checkpoint", "yolo_detect", "stats")} |
                                   {"classifier": classifier and {k: v for k, v in classifier.items() if k != "pictures"}},
                                   indent=2, default=str) + "\n")
     print(f"Saved {summary}")
