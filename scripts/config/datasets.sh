@@ -24,7 +24,8 @@ declare -A MODEL_TASKS=(
 
 # The pick dataset is two repos: the episodes (cleany_pick, data/pick/episodes) and the items side
 # (cleany_pick_items, data/pick/items: records, registry, crops, YOLO frames), synced together. Same for pick_v2
-# (cleany_pick_v2, cleany_pick_v2_items; the held-out objects' pictures in data/pick_v2/test_images stay local).
+# (cleany_pick_v2, cleany_pick_v2_items). The held-out objects' pictures (data/pick_v2/test_images) go to a third,
+# separate repo, cleany_pick_v2_test (scripts/common/test_sync.py), so evaluation never touches training data.
 PICK_ITEMS_REPO="$HF_NAMESPACE/cleany_pick_items"
 PICK_ITEMS_ROOT="$PROJECT_ROOT/data/pick/items"
 
@@ -39,7 +40,8 @@ refuse_normalised_dataset() {
 }
 
 # Usage: resolve_dataset <model>
-# Sets MODEL, DATASET_REPO_ID, DATASET_ROOT, ITEMS_REPO and ITEMS_ROOT (the pick datasets' items side, else empty)
+# Sets MODEL, DATASET_REPO_ID, DATASET_ROOT, ITEMS_REPO and ITEMS_ROOT (the pick datasets' items side, else empty),
+# TEST_REPO and TEST_ROOT (pick_v2's held-out pictures, else empty)
 # and TASK (env TASK overrides the default).
 resolve_dataset() {
     MODEL="$1"
@@ -49,13 +51,15 @@ resolve_dataset() {
     fi
     DATASET_REPO_ID="$HF_NAMESPACE/cleany_$MODEL"
     DATASET_ROOT="$PROJECT_ROOT/data/cleany_$MODEL"
-    ITEMS_REPO="" ITEMS_ROOT=""
+    ITEMS_REPO="" ITEMS_ROOT="" TEST_REPO="" TEST_ROOT=""
     if [ "$MODEL" = "pick" ]; then
         DATASET_ROOT="$PROJECT_ROOT/data/pick/episodes"
         ITEMS_REPO="$PICK_ITEMS_REPO" ITEMS_ROOT="$PICK_ITEMS_ROOT"
     elif [ "$MODEL" = "pick_v2" ]; then
         DATASET_ROOT="$PROJECT_ROOT/data/pick_v2/episodes"
         ITEMS_REPO="$HF_NAMESPACE/cleany_pick_v2_items" ITEMS_ROOT="$PROJECT_ROOT/data/pick_v2/items"
+        # the held-out objects' pictures go to a repo of their own (never mixed with training data)
+        TEST_REPO="$HF_NAMESPACE/cleany_pick_v2_test" TEST_ROOT="$PROJECT_ROOT/data/pick_v2/test_images"
     fi
     TASK="${TASK:-${MODEL_TASKS[$MODEL]}}"
 }

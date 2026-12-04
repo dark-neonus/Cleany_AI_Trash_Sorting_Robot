@@ -57,7 +57,10 @@ offline it could not place items in demos it had not seen: 2026-12-01):
 * **Test objects are in the panel, marked TEST, and get pictures only.** Choosing one and a position, **Record image**
   [I] saves both cameras' picture with the arm at home (no movement, no episode; the episode buttons refuse it) to
   `data/pick_v2/test_images/<object>/<position>_front.jpg, _wrist.jpg` with a line in `manifest.jsonl`. They are never
-  trained on and stay local (they are not in the items repo). **Add new object** has a *train* (default) / *TEST*
+  trained on. They are not in the training repos: `scripts/dataset/sync.sh push pick_v2` uploads them to a repo of their
+  own, `cleany-ai/cleany_pick_v2_test` (private: `images/<object>/...`, `manifest.jsonl`, `objects/<id>/item.yaml`),
+  and whoever evaluates (YOLO, DINO, first-frame ACT decisions) runs `scripts/dataset/sync.sh pull pick_v2` or
+  pulls only that repo. **Add new object** has a *train* (default) / *TEST*
   choice: a test object goes to `objects/test/`.
 * **Where the item is, raw.** Every frame of an episode carries `observation.item_box` (the item's YOLO box,
   x0 y0 x1 y1 in pixels of the 640x480 front image; the tray-change box when YOLO has none, `item_box_from` in the record)

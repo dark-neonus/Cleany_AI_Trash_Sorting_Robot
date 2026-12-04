@@ -45,5 +45,9 @@ for target in "${TARGETS[@]}"; do
         python "$PROJECT_ROOT/scripts/common/items_sync.py" "$COMMAND" "$ITEMS_REPO" "$ITEMS_ROOT" \
             --registry "$PROJECT_ROOT/objects" --registry "$PROJECT_ROOT/config/item_labels.yaml" "${FORCE[@]}" || STATUS=1
     fi
+    if [ -n "$TEST_REPO" ] && { [ "$COMMAND" != push ] || [ -d "$TEST_ROOT" ]; }; then  # the held-out pictures: a repo of their own
+        python "$PROJECT_ROOT/scripts/common/test_sync.py" "$COMMAND" "$TEST_REPO" "$TEST_ROOT" \
+            --objects "$PROJECT_ROOT/objects" "${FORCE[@]}" || STATUS=1
+    fi
 done
 exit $STATUS
