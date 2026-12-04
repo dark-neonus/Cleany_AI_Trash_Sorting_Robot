@@ -6,6 +6,7 @@ one pair per start position (data/pick_v2/test_images). They live in a repo of t
 first-frame ACT decisions) pulls only this:
       README.md          this layout
       images/<object>/<position>_front.jpg, _wrist.jpg
+      labels/<object>/<position>_front.txt   YOLO box of the item in the front picture (scripts/tools/label_test_images.py)
       manifest.jsonl     one line per picture taken (time, session, item_id, position, at)
       objects/<id>/      item.yaml (+ thumb) of every test object: its class and kind
 
@@ -42,6 +43,7 @@ photographed with the arm at home: front camera (it hangs upside down, the files
 | Path | What |
 | --- | --- |
 | `images/<object>/<position>_front.jpg`, `_wrist.jpg` | one pair per object and position |
+| `labels/<object>/<position>_front.txt` | YOLO label of the front picture: `0 cx cy w h` (class `item`, normalised). Drafted from the tray change (no detector), checked picture by picture; the clear bottle's boxes cover the whole bottle |
 | `manifest.jsonl` | one line per picture taken: `time`, `session`, `item_id`, `position`, `at` |
 | `objects/<id>/item.yaml` | the object: class (metal, plastic, other), kind, description |
 """
@@ -87,6 +89,9 @@ def stage(source: Path, objects: Path | None, target: Path) -> None:
             shutil.copy2(
                 source / obj / f"{position}_{camera}.jpg", target / "images" / obj / f"{position}_{camera}.jpg"
             )
+    for label in source.glob("*/*_front.txt"):  # the YOLO labels of the front pictures
+        (target / "labels" / label.parent.name).mkdir(parents=True, exist_ok=True)
+        shutil.copy2(label, target / "labels" / label.parent.name / label.name)
     if (source / "manifest.jsonl").exists():
         shutil.copy2(source / "manifest.jsonl", target / "manifest.jsonl")
     if objects is not None and (objects / "test").exists():
@@ -110,7 +115,7 @@ def push(repo_id: str, source: Path, objects: Path | None, force: bool) -> None:
             repo_id=repo_id,
             repo_type="dataset",
             folder_path=tmp,
-            delete_patterns=["images/**", "objects/**", "manifest.jsonl"],
+            delete_patterns=["images/**", "labels/**", "objects/**", "manifest.jsonl"],
             commit_message=f"Sync {local} picture pairs",
         )
     print(f"Pushed {local} picture pairs to https://huggingface.co/datasets/{repo_id} (private)")
@@ -133,6 +138,9 @@ def pull(repo_id: str, root: Path, force: bool) -> None:
             if force or not target.exists():
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(copy / "images" / obj / f"{position}_{camera}.jpg", target)
+        label = copy / "labels" / obj / f"{position}_front.txt"
+        if label.exists() and (force or not (root / obj / f"{position}_front.txt").exists()):
+            shutil.copy2(label, root / obj / f"{position}_front.txt")
         added += 1
     if not (root / "manifest.jsonl").exists() and (copy / "manifest.jsonl").exists():
         shutil.copy2(copy / "manifest.jsonl", root / "manifest.jsonl")

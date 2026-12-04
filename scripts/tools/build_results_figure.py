@@ -102,7 +102,8 @@ def evaluate_classifier(dataset: Path, objects: dict, yolo_path: str, device: st
     reference = empty_reference(dataset)
     share_min = config.get("trigger", {}).get("min_changed_share", 0.2)
 
-    pictures = read_jsonl(dataset / "test_images" / "manifest.jsonl")
+    # a position retaken overwrites the file: one picture per object and position (the last manifest line)
+    pictures = list({(e["item_id"], e["position"]): e for e in read_jsonl(dataset / "test_images" / "manifest.jsonl")}.values())
     if max_test:
         pictures = pictures[:max_test]
     results, no_box = [], Counter()
@@ -142,34 +143,37 @@ def evaluate_classifier(dataset: Path, objects: dict, yolo_path: str, device: st
             "max_distance": config["classifier"]["max_distance"], "backbone": classifier.embedder.backbone}
 
 
-def validate_detector(dataset: Path, yolo_path: str, device: str) -> dict | None:
-    """Ultralytics validation of the weights on the dataset's labelled frames, as one class."""
+def validate_detector(dataset: Path, weights: str, device: str, single_cls: bool = False) -> dict | None:
+    """Ultralytics validation of the weights on the labelled TEST pictures (front camera, one `item` box each).
+    single_cls: a detector with its own classes (the stock COCO model) is scored class-agnostic."""
+    import os
+
     from ultralytics import YOLO
 
-    frames = dataset / "items" / "yolo"
-    labels = sorted((frames / "labels").glob("*.txt"))
+    root_dir = dataset / "test_images"
+    labels = sorted(root_dir.glob("*/*_front.txt"))
     if not labels:
         return None
     with tempfile.TemporaryDirectory(prefix="yolo_val_") as tmp:
         root = Path(tmp)
         (root / "images" / "val").mkdir(parents=True)
         (root / "labels" / "val").mkdir(parents=True)
-        boxes = 0
         for label in labels:
-            image = frames / "images" / f"{label.stem}.jpg"
-            if not image.exists():
-                continue
-            lines = ["0 " + line.split(maxsplit=1)[1] for line in label.read_text().splitlines() if line.strip()]
-            boxes += len(lines)
-            (root / "images" / "val" / image.name).symlink_to(image)
-            (root / "labels" / "val" / label.name).write_text("".join(f"{line}\n" for line in lines))
+            name = f"{label.parent.name}_{label.stem}"
+            (root / "images" / "val" / f"{name}.jpg").symlink_to(label.with_suffix(".jpg"))
+            (root / "labels" / "val" / f"{name}.txt").write_text(label.read_text())
         (root / "data.yaml").write_text(f"path: {root}\ntrain: images/val\nval: images/val\nnames:\n  0: item\n")
-        metrics = YOLO(yolo_path).val(data=str(root / "data.yaml"), device=device, verbose=False, plots=False,
-                                      project=str(root / "runs"), name="val")
+        cwd = os.getcwd()
+        os.chdir(root)  # a stock model name is downloaded into the working directory
+        try:
+            model = YOLO(weights)
+        finally:
+            os.chdir(cwd)
+        metrics = model.val(data=str(root / "data.yaml"), device=device, verbose=False, plots=False,
+                            single_cls=single_cls, project=str(root / "runs"), name="val")
     box = metrics.box
-    return {"images": len(list((root / "labels" / "val").glob("*"))) if False else len(labels), "boxes": boxes,
-            "precision": float(box.mp), "recall": float(box.mr), "mAP50": float(box.map50),
-            "mAP75": float(box.map75), "mAP50-95": float(box.map)}
+    return {"images": len(labels), "boxes": len(labels), "precision": float(box.mp), "recall": float(box.mr),
+            "mAP50": float(box.map50), "mAP75": float(box.map75), "mAP50-95": float(box.map)}
 
 
 def checkpoint_metrics(yolo_path: str) -> tuple[dict | None, dict]:
@@ -198,7 +202,8 @@ def dataset_counts(dataset: Path, records: list[dict]) -> dict:
         "yolo_images": len(yolo_frames), "yolo_empty": sum(1 for f in yolo_frames if f.get("kind") == "empty_tray"),
         "yolo_boxes": boxes, "crops": crops, "gallery_embeddings": int(len(gallery["labels"])),
         "gallery_objects": len(set(gallery["groups"].tolist())),
-        "test_pictures": len(test_pictures), "test_objects_pictured": len({p["item_id"] for p in test_pictures}),
+        "test_pictures": len({(p["item_id"], p["position"]) for p in test_pictures}),
+        "test_objects_pictured": len({p["item_id"] for p in test_pictures}),
     }
 
 
@@ -297,8 +302,8 @@ def draw(figure_data: dict, out: Path):
 
     d = figure_data
     plt.rcParams.update({"font.family": "DejaVu Sans", "axes.edgecolor": "#444", "text.color": "#1d1d1f"})
-    fig = plt.figure(figsize=(30, 27.5), dpi=100, facecolor="white")
-    grid = GridSpec(5, 1, figure=fig, height_ratios=[1.6, 3.6, 3.9, 6.4, 10.5], hspace=0.07, left=0.025, right=0.975,
+    fig = plt.figure(figsize=(30, 29), dpi=100, facecolor="white")
+    grid = GridSpec(5, 1, figure=fig, height_ratios=[1.6, 3.6, 3.9, 6.4, 11.5], hspace=0.12, left=0.025, right=0.975,
                     top=0.98, bottom=0.03)
 
     # --- title
@@ -328,7 +333,7 @@ def draw(figure_data: dict, out: Path):
         ("Recorded objects", f"{d['n_train'] + d['n_test']}", "objects",
          [f"{d['n_train']} train, {d['n_test']} test",
           "  ".join(f"{k} {v}" for k, v in sorted(d['class_counts'].items())),
-          f"{c['test_pictures']} test pictures taken"]),
+          f"{c['test_pictures']} test pictures"]),
     ]
     sub = grid[1].subgridspec(1, 4, wspace=0.03)
     for i, (title, number, unit, lines) in enumerate(cards):
@@ -477,23 +482,32 @@ def draw_classifier(fig, spec, d):
     ax.text(-0.40, -0.12, "\n".join(notes), transform=ax.transAxes, fontsize=13, color="#555", va="top")
 
 
+def detector_rows(d: dict) -> list[tuple[str, str, str, list]]:
+    """(long label, short label, colour, [precision, recall, mAP50, mAP75, mAP50-95]) of every detector score."""
+    rows = []
+    for key, long_label, short_label, colour in (
+            ("stock", "stock Ultralytics yolo26n (COCO), TEST pictures", "stock yolo26n", "#8a8a8a"),
+            ("ours", "our YOLO, TEST pictures", "our YOLO", "#1a56a0")):
+        v = (d["yolo_val"] or {}).get(key)
+        if v:
+            rows.append((f"{long_label} ({v['images']})", short_label, colour,
+                         [v["precision"], v["recall"], v["mAP50"], v["mAP75"], v["mAP50-95"]]))
+    if d["yolo_checkpoint"]:
+        m = d["yolo_checkpoint"]
+        rows.append(("our YOLO, Ultralytics val of its training run", "training val", "#9db8d9",
+                     [m["metrics/precision(B)"], m["metrics/recall(B)"], m["metrics/mAP50(B)"], None,
+                      m["metrics/mAP50-95(B)"]]))
+    return rows
+
+
 def draw_detector(fig, spec, d):
     ax = fig.add_subplot(spec)
     shift(ax, 0.12)
-    ax.set_title("YOLO detector metrics (box, one class `item`)", fontsize=24, fontweight="bold", loc="left", pad=62,
+    ax.set_title("YOLO detector metrics (box, one class `item`)", fontsize=24, fontweight="bold", loc="left", pad=120,
                  x=-0.12)
-    series = []
-    if d["yolo_val"]:
-        v = d["yolo_val"]
-        series.append((f"our evaluation: {v['images']} {d['dataset']} frames ({v['boxes']} boxes)", "#1a56a0",
-                       [v["precision"], v["recall"], v["mAP50"], v["mAP75"], v["mAP50-95"]]))
-    if d["yolo_checkpoint"]:
-        m = d["yolo_checkpoint"]
-        series.append(("Ultralytics validation (training run, its own split)", "#9db8d9",
-                       [m["metrics/precision(B)"], m["metrics/recall(B)"], m["metrics/mAP50(B)"], None,
-                        m["metrics/mAP50-95(B)"]]))
+    series = [(long_label, colour, values) for long_label, _, colour, values in detector_rows(d)]
     names = ["precision", "recall", "mAP50", "mAP75", "mAP50-95"]
-    height = 0.38
+    height = 0.8 / max(len(series), 1)
     y = np.arange(len(names))[::-1]
     for k, (label, colour, values) in enumerate(series):
         offset = (k - (len(series) - 1) / 2) * height
@@ -510,11 +524,9 @@ def draw_detector(fig, spec, d):
         ax.spines[side].set_visible(False)
     ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=1, fontsize=14, frameon=False)
     notes = []
-    if d["yolo_detect"] is not None:
-        notes.append(f"test pictures with a box that changed against the empty tray: {d['yolo_detect']:.0%} "
-                     f"(no labels: no mAP on them)")
+    notes.append("TEST boxes: drafted from the tray change (no detector), checked picture by picture")
     notes.append("mAP50 / mAP75: boxes counted right at IoU 0.5 / 0.75; mAP50-95: mean over IoU 0.5 ... 0.95")
-    notes.append("the training run's split holds objects that are also in train: optimistic")
+    notes.append("the training run's own split holds objects that are also in train: optimistic")
     ax.text(-0.12, -0.12, "\n".join(notes), transform=ax.transAxes, fontsize=13, color="#555", va="top")
 
 
@@ -603,22 +615,13 @@ def draw_compact(d: dict, out: Path):
     xs = [0.43 + 0.13 * i for i in range(len(names))]
     for x, name in zip(xs, names):
         ax.text(x, 0.74, name, fontsize=19, fontweight="bold", ha="center", va="center", color="#555")
-    rows = []
-    if d["yolo_checkpoint"]:
-        m = d["yolo_checkpoint"]
-        rows.append(("Ultralytics val", [m["metrics/precision(B)"], m["metrics/recall(B)"], m["metrics/mAP50(B)"], None,
-                                         m["metrics/mAP50-95(B)"]], "#6f93c4"))
-    if d["yolo_val"]:
-        v = d["yolo_val"]
-        rows.append((f"{d['dataset']} frames", [v["precision"], v["recall"], v["mAP50"], v["mAP75"], v["mAP50-95"]], "#1a56a0"))
+    rows = [(short, values, colour) for _, short, colour, values in detector_rows(d)]
     for r, (label, values, colour) in enumerate(rows):
-        y = 0.52 - r * 0.22
+        y = 0.56 - r * 0.19
         ax.text(0, y, label, fontsize=24, fontweight="bold", va="center", color=colour)
         for x, value in zip(xs, values):
             ax.text(x, y, "-" if value is None else f"{value:.3f}", fontsize=31, fontweight="bold", ha="center",
                     va="center", color=colour)
-    if d["yolo_detect"] is not None:
-        ax.text(0, 0.06, f"box found on {d['yolo_detect']:.0%} of the test pictures", fontsize=24, va="center")
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, dpi=100, facecolor="white")
     plt.close(fig)
@@ -657,11 +660,14 @@ def main():
     objects = load_objects()
     records = read_jsonl(dataset / "items" / "records.jsonl")
     recorded = Counter(r["item_id"] for r in records if r.get("item_id") and r.get("kind") == "episode")
-    recorded.update(Counter(p["item_id"] for p in read_jsonl(dataset / "test_images" / "manifest.jsonl")))
+    recorded.update(Counter(item for item, _ in {(p["item_id"], p["position"]) for p in
+                                                  read_jsonl(dataset / "test_images" / "manifest.jsonl")}))
     counts = dataset_counts(dataset, records)
 
     classifier = None if args.skip_classifier else evaluate_classifier(dataset, objects, yolo_path, device, args.max_test)
-    yolo_val = None if args.skip_yolo_val else validate_detector(dataset, yolo_path, device)
+    yolo_val = None if args.skip_yolo_val else {
+        "stock": validate_detector(dataset, "yolo26n.pt", device, single_cls=True),
+        "ours": validate_detector(dataset, yolo_path, device)}
     checkpoint, _ = checkpoint_metrics(yolo_path)
     detect = None
     if classifier and classifier["pictures"]:
