@@ -32,13 +32,14 @@ POLICY="${POLICY:-act}"
 # pick_v2 records where the item is (raw box and the drop mechanism's centre): act_dino turns it into the
 # item's position relative to the mechanism and gives it to the model (scripts/common/item_box.py)
 POLICY_ARGS=()
-if [ "$MODEL" = "pick_v2" ]; then
+if [ "$MODEL" = "pick_v2" ] && [ "$POLICY" != "diffusion_resized" ]; then
     if [ "$POLICY" != "act_dino" ]; then
         echo "Error: the item position input of pick_v2 needs act_dino: scripts/train/train_act_dino.sh pick_v2"
         exit 1
     fi
     POLICY_ARGS+=(--policy.item_box=true)
 fi
+# diffusion (scripts/train/train_diffusion.sh) is the comparison model: it does not get the item position
 
 if [ "$1" = "--resume" ]; then
     shift

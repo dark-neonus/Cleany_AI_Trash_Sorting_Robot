@@ -74,10 +74,12 @@ The whole next round runs on Kaggle, so it does not depend on the power at home.
 export KAGGLE_USER=<your kaggle username>
 scripts/dataset/sync.sh pull pick_v2
 .venv/bin/python scripts/train/kaggle/launch.py --dataset pick_v2                 # ACT-DINO on dataset v2, 50k steps
+.venv/bin/python scripts/train/kaggle/launch.py --dataset pick_v2 --policy diffusion  # Diffusion Policy comparison model
 .venv/bin/python scripts/train/kaggle/launch_compare.py --smoke                   # minutes: checks the comparison runs
 .venv/bin/python scripts/train/kaggle/launch_compare.py                           # 5-fold comparison
 .venv/bin/python scripts/train/kaggle/fetch_compare.py && .venv/bin/python scripts/tools/build_training_page.py
 .venv/bin/python scripts/train/kaggle/fetch.py cleany-pick-v2-act-dino            # ACT checkpoints -> outputs/train/
+.venv/bin/python scripts/train/kaggle/fetch.py cleany-pick-v2-diffusion           # Diffusion checkpoints -> outputs/train/
 ```
 
 [scripts/compare/](../scripts/compare/) compares detectors (YOLO vs RT-DETR, a transformer) and material classifiers
@@ -103,6 +105,7 @@ other laptop. Repos are named `cleany-ai/<setup>_<policy>_<model>_<YYYYmmdd_HHMM
 POLICY=act_dino scripts/train/upload_model.sh pick --dry-run     # show what would be uploaded
 POLICY=act_dino scripts/train/upload_model.sh pick               # last checkpoint of the latest run
 POLICY=act_dino scripts/train/upload_model.sh pick outputs/train/act_dino_pick_20261201_1400 --checkpoint 50000
+POLICY=diffusion_resized scripts/train/upload_model.sh pick_v2   # Diffusion Policy comparison model
 ```
 
 Only the model itself is uploaded (`pretrained_model/` plus a model card with the dataset,

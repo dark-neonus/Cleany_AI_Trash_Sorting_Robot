@@ -34,18 +34,24 @@ def checkpoint_info(checkpoint_dir: Path) -> dict:
 def model_card(repo_id: str, info: dict, train_config: dict, run_name: str) -> str:
     dataset = train_config.get("dataset", {})
     augment = dataset.get("image_transforms", {}).get("enable", False)
+    policy_type = train_config.get("policy", {}).get("type", "act")
+    policy_tag = "diffusion" if "diffusion" in policy_type else "act"
+    policy_label = "Diffusion" if policy_tag == "diffusion" else "ACT"
+    repo_name = repo_id.split("/")[-1]
+    setup = repo_name.split(f"_{policy_type}_")[0] if f"_{policy_type}_" in repo_name else repo_name.split("_")[0]
+    custom_note = " (needs scripts/policies/lerobot_policy_act_dino)" if policy_type in ("act_dino", "diffusion_resized") else ""
     return f"""---
 library_name: lerobot
-tags: [lerobot, act, robotics, cleany]
+tags: [lerobot, {policy_tag}, robotics, cleany]
 ---
-# {repo_id.split("/")[-1]}
+# {repo_name}
 
-ACT policy for the Cleany trash sorting robot (SO-101 arm).
+{policy_label} policy for the Cleany trash sorting robot (SO-101 arm).
 
 | | |
 | --- | --- |
-| Setup | `{repo_id.split("/")[-1].split("_act_")[0]}`: only valid for this physical setup |
-| Policy | `{train_config.get("policy", {}).get("type", "act")}` (`act_dino` needs scripts/policies/lerobot_policy_act_dino) |
+| Setup | `{setup}`: only valid for this physical setup |
+| Policy | `{policy_type}`{custom_note} |
 | Dataset | `{dataset.get("repo_id")}` |
 | Training step | {info["step"]} of {train_config.get("steps")} |
 | Last training step finished | {info["finished_at"].isoformat(timespec="minutes")} |

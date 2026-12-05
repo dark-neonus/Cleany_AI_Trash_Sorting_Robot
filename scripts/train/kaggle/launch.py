@@ -103,7 +103,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--user", default=os.environ.get("KAGGLE_USER"), help="Kaggle username [env KAGGLE_USER]")
     parser.add_argument("--dataset", choices=list(BUNDLE_SLUGS), default="pick", help="the pick dataset to train on")
-    parser.add_argument("--slug", help="kernel name [default: cleany-pick-act-dino, cleany-pick-v2-act-dino for pick_v2]")
+    parser.add_argument("--policy", choices=["act_dino", "diffusion"], default="act_dino",
+                        help="diffusion = Diffusion Policy, the comparison model (scripts/train/train_diffusion.sh)")
+    parser.add_argument("--slug", help="kernel name [default: cleany-pick-act-dino, cleany-pick-v2-act-dino for pick_v2, "
+                                       "cleany-<dataset>-diffusion for --policy diffusion]")
     parser.add_argument("--steps", type=int, default=50000)
     parser.add_argument("--save-freq", type=int, default=10000)
     parser.add_argument("--batch-size", type=int, default=8)
@@ -114,6 +117,10 @@ def main():
     if not args.user:
         sys.exit("Error: set KAGGLE_USER or pass --user")
     args.slug = args.slug or ("cleany-pick-act-dino" if args.dataset == "pick" else "cleany-pick-v2-act-dino")
+    if args.policy == "diffusion" and args.slug.endswith("act-dino"):
+        args.slug = args.slug.replace("act-dino", "diffusion")
+    if args.policy == "diffusion" and args.batch_size == 8:
+        args.batch_size = 32  # Diffusion Policy is trained with larger batches than ACT
 
     bundle_dir = ROOT / "outputs/kaggle/bundle"
     bundle_dir.mkdir(parents=True, exist_ok=True)
@@ -126,15 +133,17 @@ def main():
             upload_bundle(bundle_dir, args.user, BUNDLE_SLUGS[args.dataset])
 
     episodes = json.loads((ROOT / f"data/{args.dataset}/episodes/meta/info.json").read_text())
+    policy_type = "act_dino" if args.policy == "act_dino" else "diffusion_resized"
     config = {
         "dataset": args.dataset,
-        "job": f"act_dino_{args.dataset}_{datetime.now():%Y%m%d_%H%M}",
+        "script": "train_act_dino.sh" if args.policy == "act_dino" else "train_diffusion.sh",
+        "job": f"{policy_type}_{args.dataset}_{datetime.now():%Y%m%d_%H%M}",
         "steps": args.steps,
         "save_freq": min(args.save_freq, args.steps),
         "batch_size": args.batch_size,
         "extra_args": args.extra,
         "bundle_sha256": digest,
-        "packages": [f"'lerobot[core_scripts,training]=={version('lerobot')}'"]
+        "packages": [f"'lerobot[core_scripts,training{',diffusion' if args.policy == 'diffusion' else ''}]=={version('lerobot')}'"]
         + [f"{name}=={version(name)}" for name in PINNED],
     }
     kernel_dir = Path(tempfile.mkdtemp(prefix="cleany-kernel-"))

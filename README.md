@@ -116,6 +116,12 @@ The v2 models (newest `latest-v2` detector and pick model; a v2 pick model is to
 env YOLO_KIND=yolo_v2 GRASP_MODEL=latest-v2 scripts/run/run_box_pipeline.sh --recording true --grasp policy --display
 ```
 
+Diffusion Policy (the comparison pick model trained on `pick_v2`; if `.venv` was set up before `diffusion` was added, run `.venv/bin/pip install diffusers` or `make setup` first)
+
+```bash
+env YOLO_KIND=yolo_v2 GRASP_MODEL=cleany-ai/setupv3_diffusion_resized_pick_v2_20261204_2213 scripts/run/run_box_pipeline.sh --recording true --grasp policy --display
+```
+
 A different pick model than the newest, for one run (a Hub repo or a `pretrained_model` folder; here the
 pilot of 2026-11-30)
 
@@ -158,6 +164,18 @@ Upload the latest run to the Hub (`<setup>_act_dino_pick_v2_<time>`; `latest-v2`
 
 ```bash
 env POLICY=act_dino scripts/train/upload_model.sh pick_v2
+```
+
+Diffusion Policy comparison model on `pick_v2` (local, Kaggle T4, fetch and upload as `<setup>_diffusion_resized_pick_v2_<time>`)
+
+```bash
+scripts/train/train_diffusion.sh pick_v2
+```
+
+```bash
+.venv/bin/python scripts/train/kaggle/launch.py --dataset pick_v2 --policy diffusion
+.venv/bin/python scripts/train/kaggle/fetch.py cleany-pick-v2-diffusion
+env POLICY=diffusion_resized scripts/train/upload_model.sh pick_v2
 ```
 
 Retrain the item detector on the v2 box frames (result in `outputs/yolo/<job>/weights/best.pt`; upload it as
