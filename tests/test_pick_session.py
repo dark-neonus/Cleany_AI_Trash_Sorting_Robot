@@ -80,7 +80,8 @@ class World:
         return {**self.follower, "front": tray(self.items), "wrist": np.zeros((360, 640, 3), np.uint8)}
 
     def send(self, action):
-        low = -70 <= self.follower["shoulder_lift.pos"] <= -50  # lowered onto the tray
+        # lowered onto the tray by the person (a scripted close at transit is above it: grabs nothing)
+        low = self.phase == "RECORDING" and -70 <= self.follower["shoulder_lift.pos"] <= -50
         if self.items and low and self.follower[GRIPPER] > 20 >= action[GRIPPER]:
             self.holding = True
         elif action[GRIPPER] > 30:
@@ -586,3 +587,102 @@ def test_a_new_object_can_be_marked_as_test_and_then_gets_pictures_only(tmp_path
     assert Registry.load(tmp_path / "objects").items["m-peach"].split == "test"
     assert world.commands.item == "m-peach" and store.has_test_image("m-peach", "s02")
     assert world.episodes["begun"] == 0
+
+
+class LaggingGripper(World):
+    """A leader whose gripper follows its goal slowly (undervolted), or not at all (stuck)."""
+
+    def __init__(self, *a, step=2.0, stuck_at=None, **k):
+        super().__init__(*a, **k)
+        self.step, self.stuck_at, self.grippers_at_home = step, stuck_at, None
+
+    def command(self, degrees):
+        now = self.leader[GRIPPER]
+        moved = now + max(-self.step, min(self.step, degrees[GRIPPER] - now))
+        super().command({**degrees, GRIPPER: self.stuck_at if self.stuck_at is not None else moved})
+
+    def log(self, event, **data):
+        if event == "phase" and data["phase"] == "HOME" and self.grippers_at_home is None:
+            self.grippers_at_home = (self.follower[GRIPPER], self.leader[GRIPPER])
+        super().log(event, **data)
+
+
+def test_after_the_release_both_grippers_are_shut_before_the_arm_goes_home(tmp_path):
+    world = LaggingGripper([("READY", "metal", (300, 200)), ("READY", "stop", None)], dino="metal")
+    world.run(tmp_path)
+    follower, leader = world.grippers_at_home
+    closed, tolerance = POSES["home"][GRIPPER], RECORDING["release"]["closed_tolerance"]
+    assert follower <= closed + tolerance and leader <= max(closed, 3) + tolerance
+    assert not any(event == "gripper_not_closed" for event, _ in world.events)
+
+
+def test_a_gripper_that_never_shuts_is_logged_and_the_arm_still_goes_home(tmp_path):
+    world = LaggingGripper([("READY", "metal", (300, 200)), ("READY", "stop", None)], dino="metal", stuck_at=40)
+    world.run(tmp_path)
+    assert any(event == "gripper_not_closed" for event, _ in world.events)
+    assert world.follower == POSES["home"]
+
+
+class FakePublisher:
+    def __init__(self, world, busy=False):
+        self.world, self.busy, self.saved_at_publish = world, busy, None
+
+    def publish(self):
+        self.saved_at_publish = self.world.episodes["saved"]
+        self.world.stop = True
+        return True
+
+
+def run_with(world, tmp_path, publisher):
+    store = PickStore(tmp_path, RECORDING["outputs"], lambda path, rgb: Path(path).write_bytes(b"jpg"))
+    world.status = Status()
+    PickSession(world, world, world.detector, world.embed, world.decide, world, world, store, POSES, CONFIG,
+                RECORDING, Hooks(world.log), world.commands, world.status, clock=world.clock,
+                should_stop=lambda: world.stop or world.clock.t > 60, registry=world.registry,
+                publisher=publisher).run()
+    return store
+
+
+def test_publish_keeps_the_last_episode_first(tmp_path):
+    world = World([("READY", "metal", (300, 200)), ("READY", "publish", None)], dino="metal")
+    publisher = FakePublisher(world)
+    run_with(world, tmp_path, publisher)
+    assert publisher.saved_at_publish == 1  # the pending episode was saved before the upload started
+
+
+def test_nothing_is_recorded_while_publishing(tmp_path):
+    world = World([("READY", "metal", (300, 200))])
+    publisher = FakePublisher(world, busy=True)
+    run_with(world, tmp_path, publisher)
+    assert world.episodes["begun"] == 0 and "Publishing" in world.status.warning
+
+
+class PressLater(World):
+    """Presses Metal a second after READY, with the item lying still on the tray all that time."""
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.pressed, self.times = False, {}
+
+    def observe(self):
+        if self.phase == "READY" and not self.pressed and self.clock.t - self.phase_since > 1:
+            self.pressed = True
+            self.commands.item = CHOICE["metal"]
+            self.commands.put("metal")
+        return super().observe()
+
+    def log(self, event, **data):
+        if event == "phase":
+            self.times.setdefault(data["phase"], self.clock.t)
+            if data["phase"] == "READY" and not self.items:
+                self.items.append((300, 200))  # put down as READY starts, after the empty-tray photo
+            if data["phase"] == "HOVER":
+                self.stop = True
+        super().log(event, **data)
+
+
+def test_a_tray_that_was_still_before_the_press_is_classified_without_waiting(tmp_path):
+    world = PressLater([])
+    world.run(tmp_path)
+    took = world.times["HOVER"] - world.times["CLASSIFY"]
+    assert took < CONFIG["trigger"]["settle_s"]  # only the classify frames, no settle wait

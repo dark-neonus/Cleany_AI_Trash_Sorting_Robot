@@ -24,6 +24,7 @@ import argparse
 import json
 import sys
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -43,6 +44,7 @@ from leader_arm import Leader  # noqa: E402
 from motor_state import Normaliser, read_extras  # noqa: E402
 from pick_dataset import DatasetError, DatasetRecorder, open_dataset  # noqa: E402
 from pick_session import Commands, PickSession, PickStore, Status  # noqa: E402
+from publish import dataset_name  # noqa: E402
 from safe_disconnect import release  # noqa: E402
 from servo_limits import ServoLimits, make_profiles, move_step  # noqa: E402
 
@@ -189,10 +191,16 @@ def run(args, recording, config, poses, log, robot, teleop, detector, embedder, 
                       lambda path, rgb: cv2.imwrite(str(path), cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)),
                       lambda path: cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2RGB))
     status, commands, stop = Status(), Commands(), threading.Event()
+    from publish import Publisher
+
+    test_images = recording["outputs"].get("test_images")
+    publisher = Publisher(recording["dataset"]["repo_id"], root, PROJECT_ROOT / recording["outputs"]["records"],
+                          PROJECT_ROOT / test_images if test_images else None)
+    publisher.check_hub()  # in a thread: the panel shows the Hub's counts once it answers
     session = PickSession(Follower(robot, log, make_profiles(config["motion"], args.max_step)), Leader(teleop, recording["start"].get("leader_gripper_torque", 40),
                                   recording["start"].get("drive_leader_gripper", True)), detector, embedder, check, door, recorder, store, poses,
                           config, recording, Hooks(log), commands, status, should_stop=stop.is_set,
-                          paused=estop.is_active, registry=registry)
+                          paused=estop.is_active, registry=registry, publisher=publisher)
     errors = []
 
     def run_session():
@@ -212,7 +220,8 @@ def run(args, recording, config, poses, log, robot, teleop, detector, embedder, 
         run_panel(status, commands, stop.set, f"Cleany pick recorder · {recording['dataset']['repo_id']}",
                   config["trigger"]["tray_region"], recording["episode"]["warn_after_s"], worker.is_alive,
                   registry, feeds, recording["dataset"]["fps"],
-                  positions=(load_layouts(load_yaml(PROJECT_ROOT / recording["positions"]["layouts"])), store))
+                  positions=(load_layouts(load_yaml(PROJECT_ROOT / recording["positions"]["layouts"])), store),
+                  publisher=publisher)
     except KeyboardInterrupt:
         pass
     finally:
@@ -229,7 +238,11 @@ def run(args, recording, config, poses, log, robot, teleop, detector, embedder, 
               f"normal in teleoperation; a high count in a quiet episode is not.")
     if COMM.count:
         print(f"{COMM.count} arm bus calls needed a retry (a reply went missing once: {COMM.last}).")
-    print("Upload with: scripts/dataset/sync.sh push pick")
+    if publisher.busy:
+        print("Waiting for the upload to finish...", flush=True)
+        while publisher.busy:
+            time.sleep(0.5)
+    print(f"Upload with: scripts/dataset/sync.sh push {dataset_name(recording['dataset']['repo_id'])} (or Publish in the panel)")
     print("Every record carries its object's id (objects/train); check the split: scripts/tools/check_split.sh")
     if errors:
         raise errors[0]

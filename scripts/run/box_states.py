@@ -265,7 +265,8 @@ class BoxPipeline:
             result = paced_move.run(start, leg, speed=m["speed_deg_s"], min_s=m["min_move_s"], fps=m["fps"],
                                     observe=self.observe, send=self.send, clock=self.clock, check=self.check,
                                     lag_deg=m.get("lag_deg", paced_move.LAG_DEG), on_tick=on_tick,
-                                    ramp_s=m.get("ramp_s"))
+                                    ramp_s=m.get("ramp_s"), arrive_deg=m.get("arrive_deg", paced_move.ARRIVE_DEG),
+                                    idle_s=m.get("idle_s", paced_move.IDLE_S))
             if result.aborted:
                 break
             if result.error > paced_move.SHORT_DEG:

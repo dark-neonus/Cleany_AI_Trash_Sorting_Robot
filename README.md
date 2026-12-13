@@ -69,9 +69,13 @@ Same, without the drop doors (empty the tray by hand)
 scripts/dataset/record_pick.sh --door none
 ```
 
-Upload what was recorded (do it right after the session): `cleany_pick_v2` (episodes), `cleany_pick_v2_items`
-(records, registry, crops, YOLO frames, start frames) and, if any exist, the TEST pictures to their own repo
-`cleany_pick_v2_test` (whoever evaluates pulls that one)
+Upload what was recorded: **Publish [U]** in the recorder panel (READY only; it keeps the last record first, and
+nothing can be recorded until the upload is done). Beside the button: episodes, records and TEST pictures, local
+vs on the Hub (orange: something is not uploaded yet). Or from a terminal, after the session. Either way it uploads
+**only new and changed files** and deletes on the Hub what was deleted locally (e.g. a discarded episode); nothing
+changed: no commit. Each repo prints `N to upload (X MB), M to delete, K unchanged` first. The repos:
+`cleany_pick_v2` (episodes), `cleany_pick_v2_items` (records, registry, crops, YOLO frames, start frames) and the
+TEST pictures' own `cleany_pick_v2_test` (whoever evaluates pulls that one)
 
 ```bash
 scripts/dataset/sync.sh push pick_v2
@@ -502,7 +506,7 @@ Repos are created on the first push, always **private**.
 
 ```bash
 scripts/dataset/sync.sh status              # episode and record counts, local vs Hub
-scripts/dataset/sync.sh push pick_v2        # upload local → Hub (cleany_pick_v2 + cleany_pick_v2_items + cleany_pick_v2_test)
+scripts/dataset/sync.sh push pick_v2        # upload local → Hub, only new and changed files (cleany_pick_v2 + _items + _test; or Publish in the recorder)
 scripts/dataset/sync.sh pull pick_v2        # download Hub → local
 ```
 

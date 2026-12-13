@@ -10,6 +10,8 @@ both cameras live, and the buttons, each with a key.
     Backspace      discard the last record (READY), or the episode being recorded
     Esc            cancel: back home without recording (ARMED)
     I              Record image: a TEST object's picture at the chosen position, the arm at home (no episode)
+    U              Publish: keep the last record and upload what is new to the Hub (publish.py); beside the
+                   button: episodes, records and test pictures, locally and on the Hub
     1 / 2 / 3      view: both cameras / front only / wrist only (bigger)
     B              boxes on the front view on / off
     S              screenshot of both cameras (recordings/screenshots/)
@@ -76,11 +78,12 @@ def rate_text(status: Status, target_fps: float) -> tuple[str, str]:
 
 def run_panel(status: Status, commands: Commands, stop, title: str, tray_region, warn_after_s: float,
               is_running, registry: Registry | None = None, feeds: dict | None = None, target_fps: float = 30,
-              positions: tuple | None = None) -> None:
+              positions: tuple | None = None, publisher=None) -> None:
     """Tk main loop in the calling thread. stop(): ask the session to stop; is_running(): False once
     it has finished, then the window closes. feeds: {"front": Feed, "wrist": Feed} (camera_feed.py);
     without them the views show the frames the session publishes. positions: (layouts, PickStore) for the
-    start-position column (without it the panel has none)."""
+    start-position column (without it the panel has none). publisher: publish.Publisher for the Publish row
+    (without it the panel has none)."""
     from PIL import ImageTk
 
     feeds = {"front": StatusFeed("front", status, "frame"), "wrist": StatusFeed("wrist", status, "wrist"),
@@ -145,6 +148,19 @@ def run_panel(status: Status, commands: Commands, stop, title: str, tray_region,
         widgets[command] = tk.Button(grid, text=f"{label}  [{key}]", width=18, font=("Sans", 11, "bold"),
                                      command=lambda c=command: commands.put(c))
         widgets[command].grid(row=i // 4, column=i % 4, padx=3, pady=3)
+    publish_row = tk.Frame(left)
+    publish_button = publish_counts = publish_message = None
+    if publisher is not None:
+        publish_row.pack(padx=16, pady=(0, 6), fill="x")
+        publish_button = tk.Button(publish_row, text="Publish  [U]", width=14, font=("Sans", 11, "bold"),
+                                   command=lambda: commands.put("publish"))
+        publish_button.pack(side="left")
+        publish_text = tk.Frame(publish_row)
+        publish_text.pack(side="left", padx=10, anchor="w")
+        publish_counts = tk.Label(publish_text, font=("Sans", 10), justify="left", anchor="w")
+        publish_counts.pack(anchor="w")
+        publish_message = tk.Label(publish_text, font=("Sans", 9), fg="#666666", anchor="w")
+        publish_message.pack(anchor="w")
     tk.Button(left, text="Stop session (arms go home)", command=stop).pack(padx=16, pady=(0, 10), fill="x")
 
     def screenshot():
@@ -167,6 +183,10 @@ def run_panel(status: Status, commands: Commands, stop, title: str, tray_region,
             screenshot()
             return
         phase = status.phase
+        if event.keysym.lower() == "u":
+            if publisher is not None and phase == "READY" and not publisher.busy:
+                commands.put("publish")
+            return
         name = {"m": "metal", "p": "plastic", "g": "pick_other", "o": "other", "i": "test_image", "e": "empty",
                 "BackSpace": "discard", "Escape": "cancel"}.get(event.keysym, event.keysym.lower())
         if event.keysym == "space":
@@ -178,6 +198,7 @@ def run_panel(status: Status, commands: Commands, stop, title: str, tray_region,
     root.bind("<Key>", key)
     root.focus_set()
     photo = {}  # the images shown: Tk drops an image nobody refers to
+    local_counts = {"at": 0.0, "counts": None}  # read from disk every 2 s, not every refresh
     sizes = {}
 
     def layout():
@@ -245,8 +266,31 @@ def run_panel(status: Status, commands: Commands, stop, title: str, tray_region,
             positions_view.refresh()
         for command, _, _, phases in BUTTONS:
             enabled = s.phase in phases and (command != "discard" or s.phase == "RECORDING" or bool(s.pending))
+            if publisher is not None and publisher.busy:
+                enabled = False  # nothing is recorded during an upload
             widgets[command].config(state=tk.NORMAL if enabled else tk.DISABLED)
+        if publisher is not None:
+            refresh_publish(s)
         root.after(100, refresh)
+
+    def refresh_publish(s: Status):
+        from publish import summary
+
+        now = time.monotonic()
+        if local_counts["counts"] is None or now - local_counts["at"] > 2:
+            try:
+                local_counts["counts"] = publisher.local()
+            except (OSError, ValueError):  # a file being written: next time
+                pass
+            local_counts["at"] = now
+        if local_counts["counts"] is not None:
+            behind = publisher.hub is not None and publisher.unpublished()
+            publish_counts.config(text=summary(local_counts["counts"], publisher.hub, s.pending),
+                                  fg="#ef6c00" if behind else "#2e7d32" if publisher.hub is not None else "#444444")
+        publish_message.config(text=publisher.message)
+        ready = s.phase == "READY" and not publisher.busy
+        publish_button.config(state=tk.NORMAL if ready else tk.DISABLED,
+                              text="Publishing..." if publisher.busy else "Publish  [U]")
 
     layout()
     tick_feeds()

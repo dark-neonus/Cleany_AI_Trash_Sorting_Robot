@@ -40,16 +40,29 @@ start:
                             # the leader's gripper is kept 3 percent clear of its end stops, so 3 is as closed as it goes)
   gripper_follow_step: 4
 
-# The scripted moves (ready -> hover, place, home) run as the box pipeline's: motion and motion.servo_limits of
-# box_pipeline.yaml (90 deg/s under 150 deg/s, 20 deg/step). From ARMED to the end of the episode the follower
-# is back on the limits record_pick.sh starts with (90 deg/s, acceleration 40, 10 deg/step), the ones the
-# pipeline runs the pick model with, so the demonstrations match its dynamics. Override the pace here:
-# motion: {speed_deg_s: 70}
+# The scripted moves (ready -> hover, place, home) run as the box pipeline's (motion of box_pipeline.yaml), with
+# these keys replaced: faster, as nothing is recorded during them. Measured on the arm (2026-12-13, home -> hover):
+# 2.14 s with the pipeline's settings (90 deg/s, 20 deg/step: the shoulder lags 11-14 deg lifting and the plan slows
+# for it; then 0.7 s waiting for an elbow that sags 2.7 deg short of 2.5), 1.6 s with these. From ARMED to the end
+# of the episode the follower is back on the limits record_pick.sh starts with (90 deg/s, acceleration 40,
+# 10 deg/step), the ones the pipeline runs the pick model with, so the demonstrations match its dynamics.
+motion:
+  speed_deg_s: 120
+  ramp_s: 0.25              # longer ramps for the higher speed: the same smooth start and stop
+  servo_limits: {max_velocity_deg_s: 200, acceleration: 80, max_step_deg: 30}  # lag allowed 0.8 x 30 = 24 deg
+  arrive_deg: 4             # arrived this close: the next state (ARMED, READY) waits for you anyway
+  idle_s: 0.2               # not closer for this long: it will not get closer (the pipeline: 0.5)
 
 release:
   where: transit            # transit: let go above the tray, the item falls back onto it (no hands for the next episode); bin: carry it to its bin
   gripper: 100              # fully open
   hold_s: 1.0
+  close_before_home: true   # then close the gripper there and wait until it is shut on both arms (the leader's
+                            # lags on its 5 V supply), and only then go home; false: it closes on the way home
+  closed_tolerance: 8       # 0-100: this close to the home pose's gripper counts as shut
+  close_timeout_s: 5        # not shut by then: logged (gripper_not_closed), the arm goes home anyway. Measured
+                            # 2026-12-13: the leader's (12 V servo on 5 V, 40 % torque under script) closes at a steady
+                            # ~28 units/s, 77 -> 11 in 2.9 s, and stops at 4.6; the follower's is shut in 0.6 s
 
 # Episodes to record (docs/collection-plan.md), cumulative; the panel shows the counts against `phase`
 targets:

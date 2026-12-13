@@ -8,8 +8,9 @@
                (held out) or one of another class is refused for an episode; a test object gets
                Record image instead: both cameras' picture at home, at the chosen position, saved
                for the evaluation (no arm movement, no episode). Add new object: the object on the
-               tray becomes a new library entry (photo, class, name, train or test)
-    CLASSIFY   settle; the item's box is what differs from the empty tray (YOLO only cross-checks).
+               tray becomes a new library entry (photo, class, name, train or test). Publish
+               keeps the last record and uploads what is new (publish.py); nothing is recorded until it is done
+    CLASSIFY   settle (the tray watched since READY: still for settle_s before the press, no wait); the item's box is what differs from the empty tray (YOLO only cross-checks).
                Saves a labelled YOLO frame (class from the button) and a gallery crop
     DROP       Save other: no episode, the doors drop it into the mixed bin, then READY
                (Pick other: an object that is neither metal nor plastic gets a pick episode too;
@@ -19,7 +20,9 @@
     RECORDING  the follower follows it; every frame goes to the dataset. Ends when the box
                pipeline's grasp check holds (fingers blocked and arm lifted), on End, or timeout
     PLACE      the leader is driven again; transit (above the tray: the item is let go there and
-               falls back onto the tray) or its bin, gripper fully open
+               falls back onto the tray) or its bin, gripper fully open; then the gripper closes and the
+               arm waits there until both grippers are shut (release.close_before_home): a leader gripper
+               lagging on its 5 V supply is not dragged home half open
     HOME       both arms home, then READY
 
 The leader is moved by script (mirroring every follower command) from SETUP to home, and from
@@ -276,7 +279,8 @@ class PickSession(BoxPipeline):
 
     def __init__(self, arm, leader, detector, embed, decide, door, recorder, store: PickStore, poses: dict,
                  config: dict, recording: dict, hooks, commands: Commands, status: Status, clock=None,
-                 should_stop=lambda: False, paused=lambda: False, registry: Registry | None = None):
+                 should_stop=lambda: False, paused=lambda: False, registry: Registry | None = None,
+                 publisher=None):
         super().__init__(arm, detector, None, None, door, poses, config, hooks, clock=clock,
                          should_stop=should_stop, paused=paused)
         self.leader, self.embed, self.decide, self.recorder, self.store = leader, embed, decide, recorder, store
@@ -290,6 +294,8 @@ class PickSession(BoxPipeline):
         self.recording = False
         self.tray_unconfirmed = False  # the empty-tray photo may have an item in it
         self.registry = registry or Registry()
+        self.publisher = publisher  # publish.Publisher: the Publish button (None: no button)
+        self.ready_gate: SettleGate | None = None  # the tray watched during READY, so CLASSIFY need not wait
         self.require_item = (recording.get("items") or {}).get("required", True)
         self.require_position = (recording.get("positions") or {}).get("required", False)
         self.drop_center = tuple(float(v) for v in config["trigger"]["drop_center"])  # stored with every episode
@@ -333,7 +339,9 @@ class PickSession(BoxPipeline):
         start = self.leader.read()
         target = self.joints(self.observe())
         m = self.cfg["motion"]
-        for step in trajectory(start, target, m["speed_deg_s"], m["min_move_s"], m["fps"], m.get("ramp_s")):
+        # no min_move_s floor: the leader resting at home is a few degrees off, and was given 0.6 s for it
+        # (2026-12-13: a third of the time from M/P to hover); the ramps keep the short move smooth
+        for step in trajectory(start, target, m["speed_deg_s"], 0.0, m["fps"], m.get("ramp_s")):
             began = self.clock.now()
             self.check()
             self.leader.command(step)
@@ -522,9 +530,17 @@ class PickSession(BoxPipeline):
         if self.mirror:  # the leader rests at home: no torque while waiting
             self.mirror = False
             self.leader_torque(False)
+        t = self.cfg["trigger"]
+        self.ready_gate = SettleGate(self.region, t["pixel_diff"], t["still_fraction"], t["settle_s"])
         for obs in self.front_frames():
+            self.ready_gate.update(self.clock.now(), obs["front"])
             command = self.commands.get()
-            if command == "discard":
+            if self.publisher is not None and self.publisher.busy and command not in (None, "publish"):
+                self.warn("Publishing: wait until the upload is done")
+                continue
+            if command == "publish":
+                self.publish()
+            elif command == "discard":
                 self.discard_pending()
             elif command == "test_image":
                 self.take_test_image(obs)
@@ -548,10 +564,22 @@ class PickSession(BoxPipeline):
                 self.status.warning, self.status.material = "", material
                 return "CLASSIFY"
 
+    def publish(self):
+        """Publish: keep the last record (the dataset is finalized after it), then upload in the background."""
+        if self.publisher is None:
+            self.warn("No publisher in this session")
+            return
+        self.commit_pending()
+        if self.publisher.publish():
+            self.status.last = "publishing: new and changed files only"
+            self.log("publish")
+
     def classify_item(self):
         t, c = self.cfg["trigger"], self.cfg["classifier"]
         self.set_phase("CLASSIFY", f"Looking at the {self.material} item: keep hands off the tray")
-        gate = SettleGate(self.region, t["pixel_diff"], t["still_fraction"], t["settle_s"])
+        # the tray has been watched since READY: still for settle_s before the press, it is classified at once
+        gate = self.ready_gate or SettleGate(self.region, t["pixel_diff"], t["still_fraction"], t["settle_s"])
+        self.ready_gate = None
         started = self.clock.now()
         for obs in self.front_frames():
             if gate.update(self.clock.now(), obs["front"]):
@@ -740,7 +768,34 @@ class PickSession(BoxPipeline):
             self.move_to({**self.poses[f"{self.material}_bin"], GRIPPER: holding}, self.material)
         self.move_to({**self.joints(self.observe()), GRIPPER: r["gripper"]}, self.material)
         self.hold(r["hold_s"], self.material)
-        return "HOME"  # the gripper closes while the arm goes home, as in the pipeline
+        if r.get("close_before_home", True):
+            self.close_gripper(r)
+        return "HOME"  # without close_before_home the gripper closes while the arm goes home, as in the pipeline
+
+    def close_gripper(self, r: dict):
+        """Close the gripper where the arm is and wait until it is shut on the follower and, when the script drives
+        it, on the leader too: the leader's gripper can lag on its 5 V supply, and going home with it half open
+        dragged it along behind (2026-12-13). Gives up after close_timeout_s (logged), the arm then goes home anyway."""
+        closed = self.poses["home"][GRIPPER]
+        tolerance = r.get("closed_tolerance", 8)
+        self.status.message = "Closing both grippers before going home"
+        self.move_to({**self.joints(self.observe()), GRIPPER: closed}, self.material)
+        leader_too = self.mirror and getattr(self.leader, "drive_gripper", True)
+        end = self.clock.now() + r.get("close_timeout_s", 3.0)
+        follower = leader = None
+        while self.clock.now() < end:
+            began = self.clock.now()
+            self.check()
+            self.send(self.command)
+            obs = self.observe()
+            self.hooks.frame(obs, self.material, state=self.state)
+            follower = obs[GRIPPER]
+            leader = self.leader.read()[GRIPPER] if leader_too else None
+            # the leader's goal is kept GRIPPER_MARGIN (3) inside its end stop: closed there counts
+            if follower <= closed + tolerance and (leader is None or leader <= max(closed, 3.0) + tolerance):
+                return
+            self.tick(began)
+        self.log("gripper_not_closed", follower=follower, leader=leader, closed=closed)
 
     def home(self):
         self.set_phase("HOME", "Both arms home")
