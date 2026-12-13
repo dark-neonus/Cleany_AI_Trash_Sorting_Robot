@@ -383,6 +383,19 @@ def draw(figure_data: dict, out: Path):
     print(f"Saved {out}")
 
 
+def wrap_name(item_id: str, width: int = 13) -> str:
+    """p-keratine-lpp-shampoo -> p-keratine-lpp-\nshampoo: long names in two lines (split at a hyphen), so the
+    names of neighbouring tiles do not run into each other."""
+    lines = [""]
+    for part in item_id.split("-"):
+        if lines[-1] and len(lines[-1]) + 1 + len(part) > width:
+            lines[-1] += "-"
+            lines.append(part)
+        else:
+            lines[-1] += ("-" if lines[-1] else "") + part
+    return "\n".join(lines)
+
+
 def draw_tile(ax, d, item_id: str, fontsize: int):
     """The picture of one object in a square tile with its class colour, its name and its record count."""
     item, image = d["objects"][item_id], d["pictures"].get(item_id)
@@ -395,7 +408,7 @@ def draw_tile(ax, d, item_id: str, fontsize: int):
         spine.set_linewidth(5)
     if image is not None:
         ax.imshow(image, aspect="equal")
-    ax.set_title(f"{item_id}\n{d['recorded'].get(item_id, 0)}", fontsize=fontsize, pad=4, fontweight="bold")
+    ax.set_title(f"{wrap_name(item_id)}\n{d['recorded'].get(item_id, 0)}", fontsize=fontsize, pad=4, fontweight="bold")
 
 
 def draw_stats(fig, spec, rows):
