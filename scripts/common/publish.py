@@ -12,7 +12,11 @@ The Hub is asked in a thread (at start and after every upload), so the panel nev
 
 from __future__ import annotations
 
+import codecs
+import os
+import re
 import subprocess
+import sys
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -125,10 +129,54 @@ class Publisher:
         finally:
             self.busy = False
 
-    @staticmethod
-    def _run_sync(args: list[str]) -> tuple[int, str]:
-        process = subprocess.run([str(PROJECT_ROOT / "scripts" / "dataset" / "sync.sh"), *args], cwd=PROJECT_ROOT,
-                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        print(process.stdout, flush=True)  # the whole log in the terminal
-        lines = [line for line in process.stdout.splitlines() if line.strip()]
-        return process.returncode, lines[-1] if lines else ""
+    def _run_sync(self, args: list[str]) -> tuple[int, str]:
+        """Run sync.sh: its output goes to the terminal as it comes, and the panel shows the step and the
+        progress (Progress)."""
+        process = subprocess.Popen([str(PROJECT_ROOT / "scripts" / "dataset" / "sync.sh"), *args], cwd=PROJECT_ROOT,
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                   env={**os.environ, "PYTHONUNBUFFERED": "1"})  # else python prints only at exit
+        progress = Progress()
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        while chunk := os.read(process.stdout.fileno(), 4096):
+            sys.stdout.buffer.write(chunk)  # as it is: tqdm redraws its bars in place
+            sys.stdout.flush()
+            if progress.feed(decoder.decode(chunk)):
+                self.message = "Publishing: " + progress.text()
+        process.wait()
+        return process.returncode, progress.last
+
+
+BAR = re.compile(r"\|[^|]*\|")  # the |█████     | of a tqdm line
+
+
+class Progress:
+    """Reads the upload's output as it comes: the step (`<repo>: N to upload (X MB) ...`, `Pushed ...`) and the
+    last overall progress bar of the Hub upload; per-file bars (`  ...name.jpg: 40%`) are left out."""
+
+    def __init__(self):
+        self.partial = ""
+        self.step = ""
+        self.bar = ""
+        self.last = ""  # the last whole line: the error when the push fails
+
+    def feed(self, text: str) -> bool:
+        """Add output; True if the step or the progress changed."""
+        lines = re.split(r"[\r\n]", self.partial + text)
+        self.partial = lines.pop()
+        changed = False
+        for line in (line.strip() for line in lines):
+            if not line:
+                continue
+            if "%" in line and BAR.search(line):
+                if not line.startswith("...") and not line.startswith("[+"):
+                    self.bar = " ".join(BAR.sub(" ", line).split())
+                    changed = True
+            else:
+                self.last = line
+                self.step, self.bar = re.sub(r"^[\w.-]+/", "", line), ""  # cleany-ai/cleany_pick_v2 -> cleany_pick_v2
+                changed = True
+        return changed
+
+    def text(self) -> str:
+        text = self.step + (f"  ·  {self.bar}" if self.bar else "")
+        return text if len(text) <= 150 else text[:147] + "..."  # one line of the panel

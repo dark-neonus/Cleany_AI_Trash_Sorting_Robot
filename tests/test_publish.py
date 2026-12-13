@@ -42,3 +42,17 @@ def test_a_failed_push_says_why(tmp_path, monkeypatch):
     publisher = Publisher("ns/cleany_pick_v2", tmp_path, tmp_path / "records.jsonl", None, run=lambda args: (1, "Error: no token"))
     publisher._publish()
     assert publisher.message == "Publish failed (exit 1): Error: no token"
+
+
+def test_progress_shows_the_step_and_the_overall_bar_but_not_per_file_bars():
+    from publish import Progress
+
+    progress = Progress()
+    assert progress.feed("ns/cleany_pick_v2: comparing with the Hub...\n")
+    assert progress.text() == "cleany_pick_v2: comparing with the Hub..."
+    progress.feed("ns/cleany_pick_v2: 230 to upload (85.0 MB), 0 to delete, 681 unchanged\nProcessing Files (3 / 230)")
+    assert progress.text() == "cleany_pick_v2: 230 to upload (85.0 MB), 0 to delete, 681 unchanged"  # half a line waits
+    progress.feed(": 12%|█▏        | 10.2MB / 85.0MB, 2.1MB/s\r  ...hair-tie/s06_front.jpg:  40%|████      | 25kB / 62kB\r")
+    assert progress.text().endswith("·  Processing Files (3 / 230): 12% 10.2MB / 85.0MB, 2.1MB/s")
+    progress.feed("Pushed 216 records to https://huggingface.co/x\n")
+    assert progress.text() == "Pushed 216 records to https://huggingface.co/x" == progress.last

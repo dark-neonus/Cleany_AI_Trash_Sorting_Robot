@@ -66,6 +66,7 @@ def sync_folder(repo_id: str, root: Path, delete_patterns: list[str], ignore_pat
     from huggingface_hub.errors import RepositoryNotFoundError, RevisionNotFoundError
 
     api = HfApi()
+    print(f"{repo_id}: comparing with the Hub...", flush=True)
     try:
         remote = {f.path: f for f in api.list_repo_tree(repo_id, repo_type=repo_type, recursive=True)
                   if hasattr(f, "blob_id")}  # files only, not folders
