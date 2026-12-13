@@ -13,7 +13,7 @@ The pick dataset is two repos (docs/pick-dataset.md):
 Usage:
     python items_sync.py <push|pull|status|init> <repo_id> <local_root> [--registry FILE ...] [--force]
 
-push    Copies the --registry files into <local_root>/registry/, then uploads the folder (files deleted
+push    Copies the --registry files into <local_root>/registry/, then uploads the new and changed files (files deleted
         locally are deleted on the Hub). Refused when the Hub has more records, unless --force.
 pull    Downloads into <local_root> (an existing copy is moved to <root>.before_pull); the registry
         files are left in <local_root>/registry/ for you to copy into config/ if you want them.
@@ -90,7 +90,7 @@ def init(repo_id: str) -> None:
 
 
 def push(repo_id: str, root: Path, registry: list[Path], force: bool) -> None:
-    from huggingface_hub import HfApi
+    from hub_sync import sync_folder
 
     local, hub = count_records(root / "records.jsonl"), hub_records(repo_id)
     if local is None:
@@ -99,9 +99,8 @@ def push(repo_id: str, root: Path, registry: list[Path], force: bool) -> None:
         sys.exit(f"Error: the Hub has {hub} records, local has {local}. Pull first, or pass --force.")
     stage(root, registry)
     init(repo_id)
-    HfApi().upload_folder(repo_id=repo_id, repo_type="dataset", folder_path=root, ignore_patterns=["README.md"],
-                          delete_patterns=["records.jsonl", "registry/**", "crops/**", "yolo/**"],
-                          commit_message=f"Sync {local} records")
+    sync_folder(repo_id, root, ignore_patterns=["README.md"],  # only new and changed files (hub_sync.py)
+                delete_patterns=["records.jsonl", "registry/**", "crops/**", "yolo/**"], commit_message=f"Sync {local} records")
     print(f"Pushed {local} records to https://huggingface.co/datasets/{repo_id}")
 
 

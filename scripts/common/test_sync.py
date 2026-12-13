@@ -101,6 +101,7 @@ def stage(source: Path, objects: Path | None, target: Path) -> None:
 
 def push(repo_id: str, source: Path, objects: Path | None, force: bool) -> None:
     from huggingface_hub import HfApi
+    from hub_sync import sync_folder
 
     local, hub = len(local_pairs(source)), hub_pairs(repo_id)
     if not local:
@@ -111,13 +112,8 @@ def push(repo_id: str, source: Path, objects: Path | None, force: bool) -> None:
     api.create_repo(repo_id, repo_type="dataset", private=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         stage(source, objects, Path(tmp))
-        api.upload_folder(
-            repo_id=repo_id,
-            repo_type="dataset",
-            folder_path=tmp,
-            delete_patterns=["images/**", "labels/**", "objects/**", "manifest.jsonl"],
-            commit_message=f"Sync {local} picture pairs",
-        )
+        sync_folder(repo_id, Path(tmp), delete_patterns=["images/**", "labels/**", "objects/**", "manifest.jsonl"],
+                    commit_message=f"Sync {local} picture pairs")  # only new and changed files (hub_sync.py)
     print(f"Pushed {local} picture pairs to https://huggingface.co/datasets/{repo_id} (private)")
 
 

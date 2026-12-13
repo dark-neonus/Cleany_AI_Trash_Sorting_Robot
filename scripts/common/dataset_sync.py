@@ -6,7 +6,7 @@ Usage:
 The Hub repo is the shared copy. Episode counts are compared before every transfer so
 an older copy never overwrites a newer one; --force skips that check.
 
-push    Upload the local dataset. Files deleted locally (e.g. by delete_last_episode.sh)
+push    Upload the new and changed files of the local dataset (hub_sync.py). Files deleted locally (e.g. by delete_last_episode.sh)
         are deleted on the Hub too, and the repo gets the LeRobot version tag that
         LeRobotDataset needs to load it from the Hub.
 pull    Download the Hub dataset. An existing local copy is moved to <root>.before_pull.
@@ -21,6 +21,7 @@ from pathlib import Path
 
 from huggingface_hub import HfApi, hf_hub_download, snapshot_download
 from huggingface_hub.errors import EntryNotFoundError, RepositoryNotFoundError, RevisionNotFoundError
+from hub_sync import sync_folder
 
 from lerobot.datasets.dataset_metadata import CODEBASE_VERSION, LeRobotDatasetMetadata
 from lerobot.datasets.utils import create_lerobot_dataset_card
@@ -54,14 +55,9 @@ def push(repo_id: str, root: Path, force: bool) -> None:
 
     api = HfApi()
     api.create_repo(repo_id, repo_type="dataset", private=True, exist_ok=True)
-    api.upload_folder(
-        repo_id=repo_id,
-        repo_type="dataset",
-        folder_path=root,
-        ignore_patterns=["images/**"],
-        delete_patterns=["data/**", "meta/**", "videos/**"],
-        commit_message=f"Sync {local} episodes",
-    )
+    # only new and changed files (hub_sync.py); README.md is the dataset card, written below
+    sync_folder(repo_id, root, ignore_patterns=["images/**", "README.md"],
+                delete_patterns=["data/**", "meta/**", "videos/**"], commit_message=f"Sync {local} episodes")
 
     info = LeRobotDatasetMetadata(repo_id, root=root).info
     create_lerobot_dataset_card(dataset_info=info, license="apache-2.0", repo_id=repo_id).push_to_hub(
