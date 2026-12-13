@@ -100,8 +100,8 @@ def stage(source: Path, objects: Path | None, target: Path) -> None:
 
 
 def push(repo_id: str, source: Path, objects: Path | None, force: bool) -> None:
-    from huggingface_hub import HfApi
     from hub_sync import sync_folder
+    from huggingface_hub import HfApi
 
     local, hub = len(local_pairs(source)), hub_pairs(repo_id)
     if not local:
