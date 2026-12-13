@@ -13,7 +13,7 @@ SETUP_NAME="${SETUP_NAME:-setupv3}"
 
 # The box pipeline's pick dataset for all materials (recorded with scripts/dataset/record_pick.sh, docs/pick-dataset.md).
 # pick_v2 (2026-12-02): hardcoded start positions, the item's raw box and the drop mechanism's centre in every frame;
-# its models are named <setup>_act_dino_pick_v2_... and <setup>_yolo_v2_... (the v1 ones stay as they are).
+# its pick models are named <setup>_act_dino_pick_v2_... (the v1 ones stay as they are).
 MODELS=(pick pick_v2)
 MODELS_USAGE="$(IFS="|"; echo "${MODELS[*]}")"
 

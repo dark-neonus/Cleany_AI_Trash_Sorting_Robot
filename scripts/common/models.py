@@ -3,7 +3,6 @@
 Usage:
     python models.py <name>        # e.g. yolo, yolo_base
     python models.py latest        # download the newest trained detector and pick model on the Hub
-    python models.py latest-v2     # the same for the v2 models (<setup>_yolo_v2_..., <setup>_act_dino_pick_v2_...)
 
 Prints a Hub repo id as is (LeRobot downloads ACT models itself) and downloads a
 "<repo id>/<file>" entry, printing the local path of the file in the Hugging Face cache.
@@ -27,8 +26,8 @@ CONFIG = PROJECT_ROOT / "config" / "default.yaml"
 # Defaults as in scripts/config/datasets.sh
 NAMESPACE = os.environ.get("HF_NAMESPACE", "cleany-ai")
 SETUP = os.environ.get("SETUP_NAME", "setupv3")
-KINDS = {"yolo": "yolo", "pick": "act(?:_dino)?_pick",  # role -> model part of the repo name
-         "yolo_v2": "yolo_v2", "pick_v2": "act(?:_dino)?_pick_v2"}  # the models of dataset pick_v2
+# role -> model part of the repo name; a pick model of dataset v1 or v2 (..._pick_v2_...): the newest of both
+KINDS = {"yolo": "yolo", "pick": "act(?:_dino)?_pick(?:_v2)?"}
 
 
 def resolve(spec: str) -> str:
@@ -83,17 +82,17 @@ def latest(kind: str) -> str:
     return repo_id
 
 
-def pull_latest(suffix: str = "") -> None:
+def pull_latest() -> None:
     from huggingface_hub import hf_hub_download, snapshot_download
 
-    hf_hub_download(latest(f"yolo{suffix}"), "best.pt")
-    snapshot_download(latest(f"pick{suffix}"))
+    hf_hub_download(latest("yolo"), "best.pt")
+    snapshot_download(latest("pick"))
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    if sys.argv[1] in ("latest", "latest-v2"):
-        pull_latest("_v2" if sys.argv[1] == "latest-v2" else "")
+    if sys.argv[1] == "latest":
+        pull_latest()
     else:
         print(model(sys.argv[1]))

@@ -633,7 +633,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dataset", default="pick_v2")
     parser.add_argument("--yolo", default="latest", help="path of a best.pt, a Hub repo id, or `latest` (newest)")
-    parser.add_argument("--act", default="latest-v2", help="name shown for the pick model (latest, latest-v2 or a repo id)")
+    parser.add_argument("--act", default="latest", help="name shown for the pick model (latest or a repo id)")
     parser.add_argument("--out", type=Path, default=PROJECT_ROOT / "outputs" / "results" / "results_overview.png")
     parser.add_argument("--device", default=None)
     parser.add_argument("--skip-yolo-val", action="store_true")
@@ -654,7 +654,7 @@ def main():
         yolo_path = hf_hub_download(yolo_name, "best.pt")
     else:
         yolo_name, yolo_path = args.yolo, resolve(args.yolo) if args.yolo.count("/") != 2 else resolve(args.yolo)
-    act_name = latest("pick_v2" if args.act == "latest-v2" else "pick") if args.act in ("latest", "latest-v2") else args.act
+    act_name = latest("pick") if args.act == "latest" else args.act
     print(f"device {device}; detector {yolo_name}; pick model {act_name}")
 
     objects = load_objects()

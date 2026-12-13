@@ -38,8 +38,8 @@ of it is not planned.
 ## Dataset v2 (2026-12-02)
 
 The recorder now writes a dataset of its own, **pick_v2** (`cleany-ai/cleany_pick_v2` and `..._items`, local
-`data/pick_v2/`), and the models trained on it are named apart: `<setup>_act_dino_pick_v2_...` and
-`<setup>_yolo_v2_...` (`models.py latest-v2`; `latest` never picks a v2 model). v1 (`pick`) stays as it is and cannot
+`data/pick_v2/`), and the models trained on it are named apart: `<setup>_act_dino_pick_v2_...`
+(`models.py latest` takes the newest pick model, v1 or v2; there is no separate v2 detector). v1 (`pick`) stays as it is and cannot
 be appended to: its features differ. What changed, and why (the pick model missed objects it had grasped before, and
 offline it could not place items in demos it had not seen: 2026-12-01):
 

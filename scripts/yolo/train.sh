@@ -9,7 +9,7 @@ set -e
 #   BASE=yolo26n.pt scripts/yolo/train.sh epochs=300   # from Ultralytics' COCO base instead
 #   DATASET=pick scripts/yolo/train.sh        # one-class `item` detector on the box frames (data/pick/items/yolo)
 #   DATASET=pick_v2 scripts/yolo/train.sh     # the same on dataset v2's frames (data/pick_v2/items/yolo): the v2 detector,
-#                                             # upload it as <setup>_yolo_v2_<YYYYmmdd_HHMM> (docs/yolo.md)
+#                                             # upload it as <setup>_yolo_<YYYYmmdd_HHMM> (docs/yolo.md)
 #
 # Builds yolo/dataset_cleany/ from the labeled first frames in yolo/frames/ plus the extra
 # frames before the arm reaches the item (extra_frames.py, yolo/frames_extra/), then trains

@@ -43,12 +43,11 @@ scripts/tools/build_gallery.sh --crops data/pick_v2/items/crops
 
 Download the newest models. The configs say `latest`, so the pipeline and the recorder use the newest
 detector and pick model of this setup, **even if nobody has tested it on the arm**. They print the names at
-start; without internet they use the newest downloaded ones. `latest` is the v1 pair; **`latest-v2`** is the v2
-pair (`<setup>_yolo_v2_...`, `<setup>_act_dino_pick_v2_...`), which `latest` never picks (none is trained yet)
+start; without internet they use the newest downloaded ones. The pick model is the newest of the v1 and v2
+(`<setup>_act_dino_pick_v2_...`) ones
 
 ```bash
 .venv/bin/python scripts/common/models.py latest
-.venv/bin/python scripts/common/models.py latest-v2
 ```
 
 ### Record the pick dataset
@@ -110,11 +109,7 @@ Same without the drop doors (items that cannot be sorted wait for your hand)
 scripts/run/run_box_pipeline.sh --recording true --grasp policy --door none --display
 ```
 
-The v2 models (newest `latest-v2` detector and pick model; a v2 pick model is told where the item is)
-
-```bash
-env YOLO_KIND=yolo_v2 GRASP_MODEL=latest-v2 scripts/run/run_box_pipeline.sh --recording true --grasp policy --display
-```
+The newest detector and pick model are used by default (a v2 pick model is told where the item is).
 
 Diffusion Policy (the comparison pick model trained on `pick_v2`; if `.venv` was set up before `diffusion` was added, run `.venv/bin/pip install diffusers` or `make setup` first)
 
@@ -160,7 +155,7 @@ the item's position relative to the drop centre (box and centre are stored raw, 
 scripts/train/train_act_dino.sh pick_v2
 ```
 
-Upload the latest run to the Hub (`<setup>_act_dino_pick_v2_<time>`; `latest-v2` finds it)
+Upload the latest run to the Hub (`<setup>_act_dino_pick_v2_<time>`; `latest` finds it)
 
 ```bash
 env POLICY=act_dino scripts/train/upload_model.sh pick_v2
@@ -179,7 +174,7 @@ env POLICY=diffusion_resized scripts/train/upload_model.sh pick_v2
 ```
 
 Retrain the item detector on the v2 box frames (result in `outputs/yolo/<job>/weights/best.pt`; upload it as
-`<setup>_yolo_v2_<time>`, [docs/yolo.md](docs/yolo.md))
+`<setup>_yolo_<time>`, [docs/yolo.md](docs/yolo.md))
 
 ```bash
 env DATASET=pick_v2 scripts/yolo/train.sh
@@ -427,7 +422,6 @@ scripts/tools/build_gallery.sh --crops data/pick_v2/items/crops   # DINO gallery
 scripts/run/run_box_pipeline.sh --recording false --dry-run --display             # simulated arm and door
 scripts/run/run_box_pipeline.sh --recording true --display                        # on the arm, scripted grasp (needs the tray_low pose)
 GRASP_MODEL=cleany-ai/<pick model> scripts/run/run_box_pipeline.sh --recording true --grasp policy --display
-YOLO_KIND=yolo_v2 GRASP_MODEL=latest-v2 scripts/run/run_box_pipeline.sh --recording true --grasp policy --display   # the v2 models
 scripts/train/train_act_dino.sh pick_v2 --steps=2000                             # the pick model, smoke test (needs the v2 dataset)
 ```
 

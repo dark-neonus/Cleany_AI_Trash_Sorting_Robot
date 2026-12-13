@@ -6,7 +6,7 @@ box_pipeline: config/box_pipeline.yaml
 dataset:
   # Dataset v2 (2026-12-02): hardcoded start positions, the item's raw box and the drop mechanism's centre per frame.
   # Its features differ from v1 (cleany_pick, data/pick), so it is a dataset of its own, and so are its models
-  # (setupv3_act_dino_pick_v2_..., setupv3_yolo_v2_...).
+  # (setupv3_act_dino_pick_v2_...).
   repo_id: cleany-ai/cleany_pick_v2
   root: data/pick_v2/episodes  # HF: <namespace>/cleany_pick_v2 (scripts/dataset/sync.sh push pick_v2)
   fps: 30

@@ -14,8 +14,6 @@ models:
   # Trained on the box's own frames (data/pick/items/yolo); retrain as frames are recorded.
   # The old open-table detector with material classes: cleany-ai/setupv2_yolo_20261020_2008/best.pt
   yolo: latest
-  # The v2 detector (trained on data/pick_v2/items/yolo, <setup>_yolo_v2_...): YOLO_KIND=yolo_v2 in the scripts
-  yolo_v2: latest
   # Kaggle-only YOLO: the starting point scripts/yolo/train.sh fine-tunes
   yolo_base: cleany-ai/yolo_kaggle_garbage_20261016_2356/best.pt
 
