@@ -114,7 +114,7 @@ The newest detector and pick model are used by default (a v2 pick model is told 
 Diffusion Policy (the comparison pick model trained on `pick_v2`; if `.venv` was set up before `diffusion` was added, run `.venv/bin/pip install diffusers` or `make setup` first)
 
 ```bash
-env YOLO_KIND=yolo_v2 GRASP_MODEL=cleany-ai/setupv3_diffusion_resized_pick_v2_20261204_2213 scripts/run/run_box_pipeline.sh --recording true --grasp policy --display
+env GRASP_MODEL=cleany-ai/setupv3_diffusion_resized_pick_v2_20261204_2213 scripts/run/run_box_pipeline.sh --recording true --grasp policy --display
 ```
 
 A different pick model than the newest, for one run (a Hub repo or a `pretrained_model` folder; here the
