@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cleany — final defence</title>
+<!-- Build the PDF (from this folder):
+     google-chrome --headless --no-pdf-header-footer --virtual-time-budget=3000 --print-to-pdf=final_bugir_pasichnyk.pdf final.html -->
+<style>
+  @page { size: 1280px 720px; margin: 0; }
+  :root {
+    --ink: #1A2B22; --forest: #1E4D36; --fern: #2F7A4D; --sage: #9CC5A1; --mint: #E4F1E1;
+    --paper: #FBFAF5; --sand: #F1ECDD; --muted: #66756A; --metal: #3E73B0; --plastic: #D9932A;
+    --warn: #C65B3F; --line: #D8E6D6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Lato', sans-serif; color: var(--ink); background: #ccc;
+         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .slide { width: 1280px; height: 720px; position: relative; overflow: hidden; background: var(--paper);
+           padding: 46px 64px 54px 64px; display: flex; flex-direction: column; gap: 22px;
+           page-break-after: always; break-after: page; font-size: 21px; line-height: 1.35; }
+  .slide:last-child { page-break-after: auto; }
+  b { font-weight: 900; }
+  .muted { color: var(--muted); }
+  .kicker { font-size: 14px; font-weight: 900; letter-spacing: .14em; color: var(--fern); text-transform: uppercase; }
+  h2 { font-size: 40px; font-weight: 900; color: var(--forest); line-height: 1.08; letter-spacing: -.01em; }
+  .lead { font-size: 22px; color: var(--muted); margin-top: -10px; }
+  .foot { position: absolute; left: 64px; right: 64px; bottom: 20px; display: flex; justify-content: space-between;
+          font-size: 13px; color: var(--muted); }
+  .bar3 { position: absolute; left: 0; right: 0; bottom: 0; height: 6px;
+          background: linear-gradient(90deg, var(--plastic) 0 33%, var(--metal) 33% 66%, var(--sage) 66% 100%); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; flex: 1; min-height: 0; }
+  .card { background: white; border: 1.5px solid var(--line); border-radius: 16px; padding: 20px 24px;
+          box-shadow: 0 4px 14px rgba(30,77,54,.06); }
+  .card h3 { font-size: 19px; font-weight: 900; color: var(--forest); margin-bottom: 10px; }
+  .callout { background: var(--mint); border-radius: 12px; padding: 14px 18px; }
+  .dark { background: var(--forest); color: white; border-radius: 14px; padding: 16px 22px; }
+  .dark b { color: var(--sage); }
+  .big { font-size: 64px; font-weight: 900; color: var(--fern); line-height: 1; }
+  .big small { font-size: 30px; }
+  .num .l { font-size: 16px; line-height: 1.3; margin-top: 4px; }
+  .nums { display: grid; gap: 18px; }
+  .chip { display: inline-block; font-size: 14px; font-weight: 900; letter-spacing: .08em; padding: 5px 12px;
+          border-radius: 6px; color: white; }
+  .m { background: var(--metal); } .p { background: var(--plastic); } .x { background: var(--warn); }
+  .pts { display: flex; flex-direction: column; gap: 11px; }
+  .pt { display: flex; gap: 12px; align-items: flex-start; }
+  .pt i { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: white;
+          font-style: normal; font-weight: 900; font-size: 14px; margin-top: 2px; }
+  .ok { background: var(--fern); } .ok::before { content: "✓"; }
+  .risk { background: var(--warn); } .risk::before { content: "!"; }
+  .wait { background: var(--plastic); } .wait::before { content: "…"; line-height: .5; }
+  table { width: 100%; border-collapse: collapse; font-size: 17px; line-height: 1.3; }
+  th, td { padding: 9px 12px; text-align: left; vertical-align: top; }
+  th { background: var(--mint); color: var(--forest); font-weight: 900; font-size: 15px; letter-spacing: .03em; }
+  tr:nth-child(even) td { background: white; }
+  tr:nth-child(odd) td { background: #F4F2EA; }
+  td.win { color: var(--fern); font-weight: 900; }
+  td.bad { color: var(--warn); font-weight: 900; }
+  img { display: block; }
+  .rounded { border-radius: 12px; }
+  .bars { display: flex; flex-direction: column; gap: 12px; }
+  .bar { display: grid; grid-template-columns: 190px 1fr 110px; gap: 14px; align-items: center; font-size: 18px; }
+  .bar .lbl { text-align: right; }
+  .track { display: flex; flex-direction: column; gap: 3px; }
+  .track span { display: block; height: 17px; border-radius: 4px; }
+  .o { background: #5E9A73; } .k { background: var(--sage); } .best .o { background: var(--fern); }
+  .bar.best .lbl, .bar.best .v { font-weight: 900; color: var(--fern); }
+  .legend { font-size: 15px; color: var(--muted); display: flex; gap: 22px; align-items: center; }
+  .legend span.sw { display: inline-block; width: 16px; height: 16px; border-radius: 4px; vertical-align: -3px; margin-right: 6px; }
+  .demo { border: 3px dashed var(--sage); border-radius: 16px; display: grid; place-items: center; text-align: center;
+          color: var(--muted); background: white; }
+  code { font-family: 'DejaVu Sans Mono', monospace; font-size: 15px; background: #EEF3EC; padding: 2px 6px; border-radius: 4px; }
+  pre { font-family: 'DejaVu Sans Mono', monospace; font-size: 14.5px; line-height: 1.5; background: #1C2620; color: #DDEBDD;
+        border-radius: 12px; padding: 14px 18px; white-space: pre-wrap; }
+  pre .c { color: #8FB596; }
+
+  /* title */
+  .title { background: linear-gradient(115deg, #173D2B 0%, var(--forest) 45%, var(--fern) 100%); color: white;
+           padding: 60px 64px; flex-direction: row; gap: 40px; }
+  .title h1 { font-size: 130px; font-weight: 900; line-height: .9; letter-spacing: -.03em; }
+  .title h1 span { color: var(--sage); }
+  .title .sub { font-size: 34px; font-weight: 300; line-height: 1.2; margin-top: 18px; }
+  .title .tag { display: inline-block; font-size: 14px; font-weight: 700; letter-spacing: .14em; padding: 7px 16px;
+                border-radius: 30px; background: rgba(255,255,255,.14); }
+  .title .cad { width: 420px; height: 600px; border-radius: 22px; background: #2E3440 url(figures/cad_box.jpg) center/contain no-repeat;
+                box-shadow: 0 12px 30px rgba(0,0,0,.3); flex: none; }
+  .title .who { margin-top: auto; font-size: 24px; font-weight: 700; }
+  .title .repo { font-size: 16px; color: #CFE6D0; margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<!-- 1 · title -->
+<section class="slide title">
+  <div style="flex:1;display:flex;flex-direction:column">
+    <div><span class="tag">UCU · ARTIFICIAL INTELLIGENCE COURSE · FINAL DEFENCE · DECEMBER 2026</span></div>
+    <h1 style="margin-top:46px">Cleany<span>.</span></h1>
+    <div class="sub">A robot arm in a box that sorts trash:<br>metal, plastic, or the mixed bin</div>
+    <div style="display:flex;gap:10px;margin-top:26px"><span class="chip m">METAL</span><span class="chip p">PLASTIC</span><span class="chip" style="background:rgba(255,255,255,.18)">MIXED · NOT SURE</span></div>
+    <div class="who">Yelyzaveta Bugir · Nazar Pasichnyk</div>
+    <div class="repo">github.com/dark-neonus/Cleany_AI_Trash_Sorting_Robot</div>
+  </div>
+  <div class="cad"></div>
+</section>
+
+<!-- 2 · task -->
+<section class="slide">
+  <div class="kicker">1 · The task</div>
+  <h2>Drop an item into the box. The arm sorts it; if it is not sure, it drops it.</h2>
+  <div style="display:grid;grid-template-columns:300px 1fr;gap:36px;flex:1;min-height:0">
+    <img class="rounded" src="figures/setup_v3_workspace_labeled.png" style="height:100%;width:auto;max-width:300px;object-fit:cover;border:2px solid var(--sage)">
+    <div style="display:flex;flex-direction:column;gap:18px">
+      <div class="pts">
+        <div class="pt"><i class="ok"></i><div><b>Why:</b> recyclables in a mixed bin are lost. Sorting plants use NIR sensors and air jets, but are built for a plant, not for an office, a dorm or a kitchen.</div></div>
+        <div class="pt"><i class="ok"></i><div><b>What:</b> a cheap SO-101 arm in a closed box with its own light and fixed cameras. The item goes to the <span class="chip m" style="padding:2px 8px;font-size:13px">METAL</span> or <span class="chip p" style="padding:2px 8px;font-size:13px">PLASTIC</span> bin; anything unsure falls through ESP32 trap doors into the mixed bin.</div></div>
+        <div class="pt"><i class="ok"></i><div><b>Rule we design for:</b> a wrong item spoils a whole bin, a can in the mixed bin loses one item. So doubt is always allowed.</div></div>
+      </div>
+      <div class="callout" style="margin-top:auto"><b style="color:var(--fern)">Hardware:</b> SO-101 follower + leader arms · top and wrist cameras · ESP32 doors · one laptop GPU with 4 GB</div>
+    </div>
+  </div>
+  <div class="foot"><span>Cleany · final defence</span><span>2</span></div><div class="bar3"></div>
+</section>
+
+<!-- 3 · proposal vs now -->
+<section class="slide">
+  <div class="kicker">2 · Against the proposal</div>
+  <h2>What we promised, what we built, and why it changed</h2>
+  <table>
+    <tr><th style="width:27%">Proposal (Sept)</th><th style="width:30%">Now</th><th>Why</th></tr>
+    <tr><td>One end-to-end visuomotor policy for the whole task</td><td class="win">Models only see and grasp; scripted moves do the rest</td><td>The grasp is 17 % of a demo (3.1 s). Two whole-task ACTs (midterm) needed 18 h of training each; a failure could not be traced to one part</td></tr>
+    <tr><td>5 classes: paper, glass, plastic, metal, other</td><td>Metal, plastic, mixed (trap doors)</td><td>Items we could collect in quantity; a safe “not sure” path matters more than more bins</td></tr>
+    <tr><td>Open workspace with a camera</td><td class="win">Closed box: own light, fixed cameras, doors</td><td>Models only work in the scene they were recorded in</td></tr>
+    <tr><td>ACT vs Diffusion Policy</td><td>Both trained on dataset v2</td><td>Compared offline; the arm trials are still to run</td></tr>
+    <tr><td>Task and grasp success per class, failure decomposition</td><td class="bad">Not measured in the final box yet</td><td>The box and dataset v2 were finished in December; vision is measured on held-out items instead</td></tr>
+    <tr><td>Proprioception-overfitting check</td><td>Built into the data: 68 fixed start positions, item position given to ACT</td><td>The per-position test on the arm is part of the pending trials</td></tr>
+  </table>
+  <div class="foot"><span>Cleany · final defence</span><span>3</span></div><div class="bar3"></div>
+</section>
+
+<!-- 4 · pipeline -->
+<section class="slide">
+  <div class="kicker">3 · Method</div>
+  <h2>Math for what is predictable, models only where needed</h2>
+  <svg viewBox="0 0 1000 236" style="width:100%;height:auto;margin-top:6px" xmlns="http://www.w3.org/2000/svg" font-family="Lato, sans-serif">
+    <defs>
+      <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2F7A4D"/></marker>
+      <marker id="w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#C65B3F"/></marker>
+    </defs>
+    <style>
+      .lane { font-size: 12px; font-weight: 900; letter-spacing: 1.5px; fill: #66756A; }
+      .mm rect { fill: #E4F1E1; } .mm text { fill: #1A2B22; }
+      .dd rect { fill: #1E4D36; } .dd text { fill: #fff; font-weight: 700; }
+      .bb rect { fill: #DCE6F2; } .bb text { fill: #1A2B22; }
+      .xx rect { fill: #C65B3F; } .xx text { fill: #fff; font-weight: 900; }
+      text.t { font-size: 16px; text-anchor: middle; }
+      .ar { stroke: #2F7A4D; stroke-width: 3; fill: none; marker-end: url(#a); }
+      .fail { stroke: #C65B3F; stroke-width: 2.6; fill: none; stroke-dasharray: 8 6; marker-end: url(#w); }
+      .lbl { font-size: 14px; font-weight: 900; }
+    </style>
+    <text class="lane" x="0" y="12">1 · SEE AND DECIDE</text>
+    <g class="mm"><rect x="0" y="22" width="170" height="62" rx="10"/><text class="t" x="85" y="48">tray changed?</text><text class="t" x="85" y="70">background diff</text></g>
+    <g class="mm"><rect x="200" y="22" width="150" height="62" rx="10"/><text class="t" x="275" y="48">item still</text><text class="t" x="275" y="70">for 0.5 s</text></g>
+    <g class="dd"><rect x="380" y="22" width="170" height="62" rx="10"/><text class="t" x="465" y="48">YOLO26n</text><text class="t" x="465" y="70">finds the item</text></g>
+    <g class="dd"><rect x="580" y="22" width="190" height="62" rx="10"/><text class="t" x="675" y="48">DINOv3 ViT-B k-NN</text><text class="t" x="675" y="70">what material?</text></g>
+    <path class="ar" d="M170,53 H197"/><path class="ar" d="M350,53 H377"/><path class="ar" d="M550,53 H577"/>
+    <path class="ar" d="M675,84 V108 H85 V137"/>
+    <text class="lbl" x="250" y="102" fill="#2F7A4D">metal or plastic ↓</text>
+    <text class="lane" x="120" y="128">2 · PICK AND PLACE</text>
+    <g class="mm"><rect x="0" y="140" width="170" height="62" rx="10"/><text class="t" x="85" y="166">hover pose</text><text class="t" x="85" y="188">(scripted)</text></g>
+    <g class="dd"><rect x="200" y="140" width="150" height="62" rx="10"/><text class="t" x="275" y="166">pick model</text><text class="t" x="275" y="188">ACT + DINOv3</text></g>
+    <g class="mm"><rect x="380" y="140" width="170" height="62" rx="10"/><text class="t" x="465" y="166">grasp check</text><text class="t" x="465" y="188">gripper servo</text></g>
+    <g class="bb"><rect x="580" y="140" width="190" height="62" rx="10"/><text class="t" x="675" y="166">carry to the</text><text class="t" x="675" y="188">metal / plastic bin</text></g>
+    <path class="ar" d="M170,171 H197"/><path class="ar" d="M350,171 H377"/><path class="ar" d="M550,171 H577"/>
+    <g class="xx"><rect x="835" y="72" width="165" height="80" rx="12"/><text class="t" x="917" y="106">trap doors</text><text class="t" x="917" y="130">→ mixed bin</text></g>
+    <path class="fail" d="M770,53 H917 V69"/><text class="lbl" x="782" y="44" fill="#C65B3F">other / not sure</text>
+    <path class="fail" d="M465,202 V226 H917 V155"/><text class="lbl" x="590" y="221" fill="#C65B3F">3 failed grasps</text>
+  </svg>
+  <div class="legend">
+    <span><span class="sw" style="background:var(--forest)"></span><b style="color:var(--ink)">MODEL</b> what the item is, and the grasp</span>
+    <span><span class="sw" style="background:var(--mint);border:1px solid var(--sage)"></span><b style="color:var(--ink)">MATH</b> state machine, minimum-jerk moves between captured poses, grasp check</span>
+    <span><span class="sw" style="background:var(--warn)"></span><b style="color:var(--ink)">ESP32</b> trap doors</span>
+  </div>
+  <div class="foot"><span>Cleany · final defence</span><span>4</span></div><div class="bar3"></div>
+</section>
+
+<!-- 5 · data & protocol -->
+<section class="slide">
+  <div class="kicker">4 · Data and protocol</div>
+  <h2>Everything recorded by us, in the box; the test items never trained anything</h2>
+  <div style="display:grid;grid-template-columns:330px 1fr 280px;gap:28px;flex:1;min-height:0">
+    <div class="nums">
+      <div class="num"><div class="big">263</div><div class="l"><b>dataset v2</b> pick demos (2–13 Dec), 47 k frames, 6 items; 197 end with the item lifted</div></div>
+      <div class="num"><div class="big">68</div><div class="l">fixed start positions: standing, lying, caps, free. Against memorising one path</div></div>
+      <div class="num"><div class="big">169</div><div class="l">pictures of 4 <b>held-out</b> items (never in YOLO, the gallery or ACT)</div></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <img class="rounded" src="figures/start_positions.png" style="width:100%;border:1.5px solid var(--line)">
+      <div class="card" style="padding:14px 18px">
+        <h3 style="margin-bottom:6px">Protocol for the vision models</h3>
+        <div style="font-size:17px">5-fold cross-validation, <b>split by object</b> (StratifiedGroupKFold): an object is never in its own validation fold. The held-out items are scored <b>once</b>, after all choices. Last-epoch weights. Extra Kaggle photos only on the training side.</div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <img class="rounded" src="figures/setup_v3_metal_cans_split.jpg" style="width:100%;height:400px;object-fit:cover">
+      <div class="muted" style="font-size:14px">the can library split by design: green train, red held out. Plus dataset v1: 83 demos of 20 items (Nov)</div>
+    </div>
+  </div>
+  <div class="foot"><span>Cleany · final defence</span><span>5</span></div><div class="bar3"></div>
+</section>
+
+<!-- 6 · why these models -->
+<section class="slide">
+  <div class="kicker">5 · Choosing the models</div>
+  <h2>Small detector, frozen DINO: as accurate, much cheaper, safer</h2>
+  <div class="grid2" style="grid-template-columns:1fr 1.35fr">
+    <div class="card">
+      <h3>Detector: one class, “item” (CV mAP<sub>50</sub>, 5 folds)</h3>
+      <table>
+        <tr><th>Model</th><th>mAP<sub>50</sub></th><th>speed</th><th>params</th></tr>
+        <tr><td><b>YOLO26n</b></td><td class="win">0.987 ± 0.02</td><td class="win">6 ms</td><td class="win">2.5 M</td></tr>
+        <tr><td>RT-DETR-L</td><td>0.980 ± 0.02</td><td>48 ms</td><td>32.8 M</td></tr>
+      </table>
+      <div style="margin-top:14px;font-size:18px">A transformer detector buys nothing here, and the small one runs beside the pick model on a 4 GB GPU.</div>
+    </div>
+    <div class="card">
+      <h3>Material classifier (CV on 205 crops of 26 objects)</h3>
+      <table>
+        <tr><th>Model</th><th>right class</th><th>wrong bin</th><th>“other” kept out</th></tr>
+        <tr><td>YOLO-cls</td><td>74 %</td><td class="bad">11.2 %</td><td>44 %</td></tr>
+        <tr><td><b>DINOv3 + k-NN</b> (frozen)</td><td>84 %</td><td class="win">2.9 %</td><td>81 %</td></tr>
+        <tr><td>fine-tuned ViT-B + 2 k Kaggle photos</td><td class="win">93 %</td><td>3.4 %</td><td class="win">88 %</td></tr>
+        <tr><td>fine-tuned ViT-B, our data only</td><td>78 %</td><td class="bad">15.6 %</td><td>47 %</td></tr>
+      </table>
+      <div style="margin-top:14px;font-size:18px">DINO needs no training: a new item is just new crops in the gallery. The fine-tuned ViT-B wins in CV, but only with extra photos.</div>
+    </div>
+  </div>
+  <div class="foot"><span>Cleany · final defence</span><span>6</span></div><div class="bar3"></div>
+</section>
+
+<!-- 7 · held-out results -->
+<section class="slide">
+  <div class="kicker">6 · Results: never-seen items in the box</div>
+  <h2>Held-out cans and bottles: 99.4 % to the right bin, none to the wrong one</h2>
+  <div style="display:grid;grid-template-columns:1.25fr 1fr;gap:36px;flex:1;min-height:0">
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div class="muted" style="font-size:17px">167 pictures of 4 held-out cans and bottles, scored once. Top bar: our data only · lower bar: + 2 k Kaggle photos</div>
+      <div class="bars">
+        <div class="bar best"><span class="lbl">DINOv3 + k-NN</span><span class="track"><span class="o" style="width:99.4%"></span><span class="k" style="width:99.4%"></span></span><span class="v">99 / 99 %</span></div>
+        <div class="bar"><span class="lbl">fine-tuned ViT-B</span><span class="track"><span class="o" style="width:81.4%"></span><span class="k" style="width:96.4%"></span></span><span class="v">81 / 96 %</span></div>
+        <div class="bar"><span class="lbl">YOLO-cls</span><span class="track"><span class="o" style="width:84.4%"></span><span class="k" style="width:86.2%"></span></span><span class="v">84 / 86 %</span></div>
+      </div>
+      <table style="margin-top:6px">
+        <tr><th>Into the wrong bin (our data only)</th><th>DINO</th><th>ViT-B</th><th>YOLO-cls</th></tr>
+        <tr><td>held-out cans and bottles</td><td class="win">0 %</td><td class="bad">8.4 %</td><td class="bad">5.4 %</td></tr>
+      </table>
+      <div class="callout" style="font-size:18px"><b style="color:var(--fern)">Detector on the same pictures:</b> YOLO26n mAP<sub>50</sub> 0.965, RT-DETR-L 0.977.</div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <img class="rounded" src="figures/front_0.jpg" style="width:100%;height:270px;object-fit:cover">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><img class="rounded" src="figures/front_1.jpg" style="width:100%;height:150px;object-fit:cover"><img class="rounded" src="figures/front_2.jpg" style="width:100%;height:150px;object-fit:cover"></div>
+      <div class="muted" style="font-size:14px">top camera: detector boxes, coloured by material</div>
+    </div>
+  </div>
+  <div class="foot"><span>Cleany · final defence</span><span>7</span></div><div class="bar3"></div>
+</section>
+
+<!-- 8 · on the arm -->
+<section class="slide">
+  <div class="kicker">7 · On the arm</div>
+  <h2>The grasp: what we measured, and what is still open</h2>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;flex:1;min-height:0">
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+        <div class="card"><div class="big">9<small>/10</small></div><div style="font-size:16px">plastic, whole-task ACT, open table (midterm)</div></div>
+        <div class="card"><div class="big">8<small>/10</small></div><div style="font-size:16px">metal, whole-task ACT, open table (midterm)</div></div>
+      </div>
+      <div class="pts">
+        <div class="pt"><i class="ok"></i><div><b>Box pilot</b> (ACT-DINO, 32 demos): the full pipeline ran on the arm, grasped and sorted plastic bottles; it missed crushed cans.</div></div>
+        <div class="pt"><i class="ok"></i><div><b>Trained on dataset v2:</b> ACT-DINO (50 k steps) and Diffusion Policy (14 k steps), both on the first 120 demos; both on the Hub.</div></div>
+        <div class="pt"><i class="wait"></i><div><b>Next measurement:</b> 20 trials per model, per item and start position: grasp success, right bin, time; failures split into “decided wrong” vs “grasp failed”.</div></div>
+      </div>
+    </div>
+    <div class="demo">
+      <div>
+        <div style="font-size:30px;font-weight:900;color:var(--forest)">▶ Demo</div>
+        <div style="font-size:18px;margin-top:8px">live run or the video from <code>recordings/</code></div>
+        <div style="font-size:15px;margin-top:6px">(put the video or a frame from it here)</div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>Cleany · final defence</span><span>8</span></div><div class="bar3"></div>
+</section>
+
+<!-- 9 · limits -->
+<section class="slide">
+  <div class="kicker">8 · Where it breaks</div>
+  <h2>Strengths, limits and edge cases</h2>
+  <div style="display:grid;grid-template-columns:1fr 300px;gap:32px;flex:1;min-height:0">
+    <div class="pts" style="font-size:19px">
+      <div class="pt"><i class="ok"></i><div><b>Never forced to guess:</b> doubt, a rolling item or 3 failed grasps send the item to the mixed bin.</div></div>
+      <div class="pt"><i class="ok"></i><div><b>A new item needs no retraining</b> of the classifier: only its crops in the gallery.</div></div>
+      <div class="pt"><i class="risk"></i><div><b>An unknown item can look like plastic:</b> while recording, a new spiral hair tie (“other”) was called plastic 35 of 47 times. The test set has no “other” item yet.</div></div>
+      <div class="pt"><i class="risk"></i><div><b>Unusual shapes are rejected:</b> a crushed can 3 of 4, a loose bottle handle 4 of 4 went to mixed. New bottles were mostly sent to mixed until their crops were added (safe, but slow).</div></div>
+      <div class="pt"><i class="risk"></i><div><b>A foil blister looks like metal:</b> 1 of its 7 crops went to the metal bin.</div></div>
+      <div class="pt"><i class="risk"></i><div><b>Clear plastic</b> barely changes the image of the light tray, so YOLO also wakes the robot.</div></div>
+      <div class="pt"><i class="risk"></i><div><b>Few items:</b> v2 has 6 training items and one can design; moving a camera means recording again.</div></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <img class="rounded" src="figures/crops_metal_grid.jpg" style="width:100%">
+      <div class="muted" style="font-size:14px">metal items; the crushed can (top right) is the hard one</div>
+    </div>
+  </div>
+  <div class="foot"><span>Cleany · final defence</span><span>9</span></div><div class="bar3"></div>
+</section>
+
+<!-- 10 · conclusions -->
+<section class="slide">
+  <div class="kicker">9 · Conclusions</div>
+  <h2>What we learned</h2>
+  <div class="grid2" style="grid-template-columns:1.3fr 1fr">
+    <div class="pts" style="font-size:20px">
+      <div class="pt"><i class="ok"></i><div><b>Split the task.</b> Models only see and grasp; scripted moves do the rest. Far fewer demos, and a failure points at one part.</div></div>
+      <div class="pt"><i class="ok"></i><div><b>Frozen features travel.</b> DINOv3 + k-NN put 99.4 % of never-seen cans and bottles in the right bin with our data alone; fine-tuning needed 2 k extra photos to get close.</div></div>
+      <div class="pt"><i class="ok"></i><div><b>How features are pooled</b> mattered more than model size: ViT-B patch mean 79 % vs ViT-L 66 % (v1 gallery check).</div></div>
+      <div class="pt"><i class="ok"></i><div><b>Data beats tuning.</b> More tuning gained at most 2 crops; the next gains come from more items, more metal, deformed items.</div></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div class="card">
+        <h3>Next</h3>
+        <div class="pts" style="font-size:18px">
+          <div class="pt"><i class="wait"></i><div>Retrain the pick models on all 263 demos</div></div>
+          <div class="pt"><i class="wait"></i><div>ACT vs Diffusion Policy, per item, on the arm</div></div>
+          <div class="pt"><i class="wait"></i><div>“Other” items in the test set; a margin rule for look-alikes</div></div>
+          <div class="pt"><i class="wait"></i><div>A Jetson instead of the laptop</div></div>
+        </div>
+      </div>
+      <div class="dark" style="font-size:20px"><b>Take-away:</b> let models do only what is hard to script, and give them a safe way to say “not sure”.</div>
+    </div>
+  </div>
+  <div class="foot"><span>Cleany · final defence</span><span>10</span></div><div class="bar3"></div>
+</section>
+
+<!-- 11 · team & reproducibility -->
+<section class="slide">
+  <div class="kicker">10 · Team and repository</div>
+  <h2>Who did what, and how to get our numbers back</h2>
+  <div class="grid2" style="grid-template-columns:1fr 1.2fr">
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div class="card"><h3>Yelyzaveta Bugir</h3><div style="font-size:18px">YOLO (data, labelling, training, evaluation), ACT training and publishing, the sorting pipeline, model comparison, repository</div></div>
+      <div class="card"><h3>Nazar Pasichnyk</h3><div style="font-size:18px">Box, electronics and cameras, dataset recording tools and recorder panel, ACT training tools, pipeline visualisation</div></div>
+      <div class="muted" style="font-size:16px">Both: recording the demos. Datasets and models: huggingface.co/cleany-ai</div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:12px">
+<pre><span class="c"># data and held-out pictures from the Hub</span>
+scripts/dataset/sync.sh pull pick_v2
+<span class="c"># detectors + classifiers, 5 folds + test (Kaggle T4)</span>
+.venv/bin/python scripts/train/kaggle/launch_compare.py
+.venv/bin/python scripts/train/kaggle/fetch_compare.py
+<span class="c"># → outputs/compare/results.json</span>
+<span class="c"># the full pipeline on the arm</span>
+scripts/run/run_box_pipeline.sh --recording true \
+  --grasp policy --display</pre>
+      <div style="font-size:17px">Tests run without the arm: <code>.venv/bin/python -m pytest -q</code>. Fixed seed (0) in the comparison.</div>
+    </div>
+  </div>
+  <div class="foot"><span>Cleany · final defence</span><span>11</span></div><div class="bar3"></div>
+</section>
+
+<!-- 12 · questions -->
+<section class="slide title" style="align-items:center">
+  <div style="flex:1">
+    <h1 style="font-size:96px">Questions?</h1>
+    <div class="sub" style="margin-top:22px">Thank you!</div>
+    <div class="repo" style="margin-top:40px;font-size:20px">github.com/dark-neonus/Cleany_AI_Trash_Sorting_Robot · huggingface.co/cleany-ai</div>
+  </div>
+  <div class="cad" style="width:360px;height:520px"></div>
+</section>
+
+</body>
+</html>

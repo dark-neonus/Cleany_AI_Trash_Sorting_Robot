@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cleany — poster (A2)</title>
+<!-- Build the PDF:
+     google-chrome --headless --no-pdf-header-footer --print-to-pdf=docs/poster/poster.pdf docs/poster/poster.html -->
+<style>
+  @page { size: 420mm 594mm; margin: 0; }
+  :root {
+    --ink: #1A2B22; --forest: #1E4D36; --fern: #2F7A4D; --sage: #9CC5A1; --mint: #E4F1E1;
+    --paper: #FBFAF5; --sand: #F1ECDD; --muted: #66756A; --metal: #3E73B0; --plastic: #D9932A;
+    --warn: #C65B3F; --line: #D8E6D6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 420mm; height: 594mm; }
+  body {
+    font-family: 'Lato', sans-serif; color: var(--ink); background: var(--paper);
+    font-size: 15.5pt; line-height: 1.34; -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .page { width: 420mm; height: 594mm; position: relative; overflow: hidden; display: flex; flex-direction: column; }
+  b, strong { font-weight: 900; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12.5pt; line-height: 1.3; }
+  .tiny { font-size: 10.5pt; line-height: 1.3; }
+
+  /* ---------- header */
+  header {
+    position: relative; flex: none; height: 94mm; padding: 10mm 16mm 0 16mm; color: white;
+    background: linear-gradient(115deg, #173D2B 0%, var(--forest) 45%, var(--fern) 100%);
+    display: flex; gap: 10mm; overflow: hidden;
+  }
+  header::after { /* soft rings */
+    content: ""; position: absolute; right: -60mm; top: -70mm; width: 190mm; height: 190mm; border-radius: 50%;
+    border: 18mm solid rgba(255,255,255,.05); pointer-events: none;
+  }
+  .h-left { flex: 1; display: flex; flex-direction: column; }
+  .tag { align-self: flex-start; font-size: 11pt; font-weight: 700; letter-spacing: .12em; padding: 1.6mm 4mm;
+         border-radius: 10mm; background: rgba(255,255,255,.14); }
+  h1 { font-size: 86pt; font-weight: 900; line-height: .95; letter-spacing: -.02em; margin-top: 4mm; }
+  h1 .dot { color: var(--sage); }
+  .subtitle { font-size: 24pt; font-weight: 300; line-height: 1.15; margin-top: 2.5mm; white-space: nowrap; }
+  .title-row { display: flex; align-items: flex-end; gap: 8mm; }
+  .title-row .bins { margin: 0 0 4.5mm 0; }
+  .bins { display: flex; gap: 3mm; margin-top: 4.5mm; }
+  .bin { font-size: 12pt; font-weight: 900; letter-spacing: .08em; padding: 1.6mm 4.5mm; border-radius: 2mm; }
+  .bin.m { background: var(--metal); } .bin.p { background: var(--plastic); } .bin.x { background: rgba(255,255,255,.18); }
+  .authors { margin-top: auto; padding-bottom: 14mm; display: flex; align-items: baseline; gap: 8mm; }
+  .authors .names { font-size: 20pt; font-weight: 700; }
+  .authors .repo { font-size: 12pt; color: #CFE6D0; }
+  .h-right { width: 104mm; position: relative; padding-top: 2mm; }
+  .cad { width: 104mm; height: 76mm; border-radius: 6mm; background: #2E3440 url(figures/cad_box.jpg) center/contain no-repeat;
+         box-shadow: 0 3mm 9mm rgba(0,0,0,.25); }
+  .cad-cap { position: absolute; left: 4mm; bottom: 4mm; font-size: 10pt; color: #C9D3DE; }
+
+  /* ---------- KPI strip */
+  .kpis { flex: none; margin: -9mm 16mm 0 16mm; position: relative; z-index: 2; display: grid; grid-template-columns: repeat(5, 1fr);
+          background: white; border-radius: 5mm; box-shadow: 0 2mm 7mm rgba(30,77,54,.13); border: 1px solid var(--line); }
+  .kpi { padding: 4mm 5mm; border-left: 1px solid var(--line); }
+  .kpi:first-child { border-left: 0; }
+  .kpi .n { font-size: 30pt; font-weight: 900; color: var(--fern); line-height: 1; }
+  .kpi .n small { font-size: 15pt; }
+  .kpi .l { font-size: 11pt; line-height: 1.25; margin-top: 1.5mm; color: var(--ink); }
+
+  /* ---------- grid of cards */
+  main { flex: 1; padding: 7mm 16mm 0 16mm; display: flex; flex-direction: column; gap: 6mm; }
+  .row { display: flex; gap: 6mm; }
+  .row > .card { flex: 1; }
+  .card { background: white; border: 1.3pt solid var(--line); border-radius: 5mm; padding: 6mm 7mm 6.5mm 7mm;
+          box-shadow: 0 1.5mm 5mm rgba(30,77,54,.06); display: flex; flex-direction: column; gap: 3.5mm; }
+  .card h2 { display: flex; align-items: center; gap: 3.5mm; font-size: 22pt; font-weight: 900; color: var(--forest);
+             line-height: 1.1; padding-bottom: 3mm; border-bottom: 2pt solid var(--mint); }
+  .card h2 .no { flex: none; width: 11mm; height: 11mm; border-radius: 50%; background: var(--fern); color: white;
+                 display: grid; place-items: center; font-size: 17pt; }
+  .card h2 .crit { margin-left: auto; font-size: 9.5pt; font-weight: 700; letter-spacing: .1em; color: var(--muted);
+                   text-transform: uppercase; }
+
+  .callout { background: var(--mint); border-radius: 3mm; padding: 3.5mm 4.5mm; }
+  .callout b:first-child { color: var(--fern); }
+  .chips { display: flex; flex-wrap: wrap; gap: 2mm; }
+  .chip { font-size: 10.5pt; font-weight: 700; padding: 1.2mm 3mm; border-radius: 1.6mm; background: var(--sand); color: var(--forest); }
+  .metal { color: var(--metal); font-weight: 900; } .plastic { color: #B87414; font-weight: 900; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12.5pt; line-height: 1.3; }
+  td, th { padding: 2mm 2.5mm; vertical-align: top; text-align: left; }
+  tr:nth-child(odd) td { background: var(--paper); }
+  th { background: var(--mint); color: var(--forest); font-weight: 900; }
+  td:first-child { font-weight: 900; white-space: nowrap; }
+
+  .pts { display: flex; flex-direction: column; gap: 2.2mm; }
+  .pt { display: flex; gap: 3mm; align-items: flex-start; }
+  .pt i { flex: none; width: 5.6mm; height: 5.6mm; border-radius: 50%; display: grid; place-items: center; color: white;
+          font-style: normal; font-weight: 900; font-size: 10pt; margin-top: .6mm; }
+  .pt i.ok { background: var(--fern); } .pt i.ok::before { content: "✓"; }
+  .pt i.risk { background: var(--warn); } .pt i.risk::before { content: "!"; }
+  .pt i.wait { background: var(--plastic); } .pt i.wait::before { content: "…"; line-height: .6; }
+
+  /* pipeline */
+  .sol { display: flex; gap: 6mm; align-items: center; }
+  .sol .photo { flex: none; width: 44mm; text-align: center; }
+  .sol .photo img { width: 44mm; border-radius: 3mm; border: 1.5pt solid var(--sage); display: block; }
+  .sol svg { flex: 1; width: 100%; height: auto; max-height: 74mm; }
+  .legend { display: flex; gap: 7mm; align-items: center; }
+  .legend span.k { display: inline-block; width: 4.5mm; height: 4.5mm; border-radius: 1.2mm; vertical-align: -0.8mm; margin-right: 1.5mm; }
+
+  /* results */
+  .bars { display: flex; flex-direction: column; gap: 1.8mm; }
+  .bar { display: grid; grid-template-columns: 34mm 1fr 19mm; align-items: center; gap: 2.5mm; font-size: 11.5pt; }
+  .bar .lbl { text-align: right; font-weight: 400; }
+  .bar .track { height: 5.4mm; background: var(--paper); border-radius: 1.2mm; overflow: hidden; }
+  .bar .fill { height: 100%; background: var(--sage); border-radius: 1.2mm; }
+  .bar.best .fill { background: var(--fern); }
+  .track.dual { display: flex; flex-direction: column; gap: .5mm; background: none; height: 6.4mm; }
+  .track.dual .fill { display: block; height: 2.95mm; background: var(--fern); }
+  .track.dual .fill.o { background: #5E9A73; }
+  .track.dual .fill.k { background: var(--sage); }
+  .bar.best .lbl, .bar.best .v { font-weight: 900; color: var(--fern); }
+  .bar .v { font-weight: 700; }
+  .sub { font-size: 12.5pt; font-weight: 900; color: var(--forest); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+  .frames { display: flex; gap: 2mm; }
+  .frames img { width: 33%; border-radius: 1.8mm; display: block; }
+  .det { display: grid; grid-template-columns: auto auto auto; gap: 0; font-size: 11.5pt; border-radius: 2mm; overflow: hidden; }
+  .det div { padding: 1.6mm 2.5mm; background: var(--paper); }
+  .det .h { background: var(--mint); font-weight: 900; color: var(--forest); }
+  .det .win { color: var(--fern); font-weight: 900; }
+
+  .limits { display: grid; grid-template-columns: 1fr 44mm; gap: 5mm; }
+  .limits img { width: 44mm; border-radius: 2mm; display: block; }
+  .takeaway { background: var(--forest); color: white; border-radius: 3.5mm; padding: 4.5mm 5.5mm; font-size: 16pt; line-height: 1.3; }
+  .takeaway b { color: var(--sage); }
+
+  footer { flex: none; padding: 4mm 16mm 6mm 16mm; font-size: 9.5pt; color: var(--muted); border-top: 0; }
+  .bottombar { flex: none; height: 2.5mm; background: linear-gradient(90deg, var(--plastic) 0 33%, var(--metal) 33% 66%, var(--sage) 66% 100%); }
+</style>
+</head>
+<body>
+<div class="page">
+
+<header>
+  <div class="h-left">
+    <div class="tag">UKRAINIAN CATHOLIC UNIVERSITY · ARTIFICIAL INTELLIGENCE COURSE · 2026</div>
+    <div class="title-row"><h1>Cleany<span class="dot">.</span></h1><div class="bins"><span class="bin m">METAL</span><span class="bin p">PLASTIC</span><span class="bin x">MIXED · NOT SURE</span></div></div>
+    <div class="subtitle">A robot arm in a box that sorts trash: metal, plastic, or the mixed bin</div>
+    <div class="authors">
+      <span class="names">Yelyzaveta Bugir · Nazar Pasichnyk</span>
+      <span class="repo">github.com/dark-neonus/Cleany_AI_Trash_Sorting_Robot</span>
+    </div>
+  </div>
+  <div class="h-right">
+    <div class="cad"></div>
+    <div class="cad-cap">the box: SO-101 arm, tray with trap doors, two bins</div>
+  </div>
+</header>
+
+<section class="kpis">
+  <div class="kpi"><div class="n">346</div><div class="l">pick demos recorded in the box: 263 in dataset v2 + 83 in v1 (65 k frames)</div></div>
+  <div class="kpi"><div class="n">99.4<small>%</small></div><div class="l">never-seen items put in the right bin (167 pictures)</div></div>
+  <div class="kpi"><div class="n">0<small>%</small></div><div class="l">of held-out cans and bottles put into the wrong bin</div></div>
+  <div class="kpi"><div class="n">0.965</div><div class="l">item detector mAP<sub>50</sub> on never-seen items</div></div>
+  <div class="kpi"><div class="n">5<small>-fold</small></div><div class="l">cross-validation split by object; the test items scored only once</div></div>
+</section>
+
+<main>
+  <!-- row 1 -->
+  <div class="row">
+    <div class="card">
+      <h2><span class="no">1</span>The problem<span class="crit">context</span></h2>
+      <p>Recyclables thrown into a mixed bin are lost: mixed with food and paper, metal and plastic are slow and dirty
+        to pick out by hand. Sorting plants do it with cameras, near-infrared sensors and air jets, but they are sized and
+        priced for a plant, not for the place where trash is born: an office, a dorm, a kitchen.</p>
+      <div class="callout"><b>Goal:</b> a small, cheap robot that sorts at the source. An item is dropped into the box;
+        the arm puts it into the <span class="metal">metal</span> or <span class="plastic">plastic</span> bin, and anything
+        it is not sure about falls through trap doors into the <b>mixed</b> bin.</div>
+      <div class="chips"><span class="chip">SO-101 arm</span><span class="chip">top + wrist camera</span><span class="chip">ESP32 trap doors</span><span class="chip">one laptop GPU, 4 GB</span></div>
+    </div>
+    <div class="card">
+      <h2><span class="no">2</span>What exists<span class="crit">SOTA &amp; trends</span></h2>
+      <table>
+        <tr><td>Sorting plants</td><td>NIR sensors, air jets, delta robots: fast, but built for a plant</td></tr>
+        <tr><td>Detectors</td><td>YOLO family: small and fast, but closed-set. RF-DETR (DINOv2 backbone): 12× larger</td></tr>
+        <tr><td>Open-set vision</td><td>Frozen DINOv2/v3 features + nearest neighbours can say “unlike anything known”. Softmax cannot: 44 % of unknowns still pass at confidence ≥ 0.9 [1]</td></tr>
+        <tr><td>Robot learning</td><td>ACT and Diffusion Policy learn from 50–100 demos (SO-101: 9/10 vs 8/10). VLAs (SmolVLA, π0) are too big for us; all stay under 13 % on unseen tasks [2]</td></tr>
+      </table>
+      <div class="callout small"><b>Trend:</b> frozen foundation-model features + a small task-specific head.</div>
+    </div>
+  </div>
+
+  <!-- row 2: solution -->
+  <div class="card">
+    <h2><span class="no">3</span>Our solution: math for what is predictable, models only where needed<span class="crit">method</span></h2>
+    <div class="sol">
+      <div class="photo"><img src="figures/setup_v3_workspace_labeled.png" alt="the box"><div class="tiny muted" style="margin-top:1.5mm">own light, fixed cameras,<br>two bins, trap doors</div></div>
+      <svg viewBox="0 0 1000 236" xmlns="http://www.w3.org/2000/svg" font-family="Lato, sans-serif">
+        <defs>
+          <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2F7A4D"/></marker>
+          <marker id="w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#C65B3F"/></marker>
+        </defs>
+        <style>
+          .lane { font-size: 13px; font-weight: 900; letter-spacing: 1.5px; fill: #66756A; }
+          .m rect { fill: #E4F1E1; } .m text { fill: #1A2B22; }
+          .d rect { fill: #1E4D36; } .d text { fill: #fff; font-weight: 700; }
+          .b rect { fill: #DCE6F2; } .b text { fill: #1A2B22; }
+          .x rect { fill: #C65B3F; } .x text { fill: #fff; font-weight: 900; }
+          text.t { font-size: 17px; text-anchor: middle; }
+          .ar { stroke: #2F7A4D; stroke-width: 3; fill: none; marker-end: url(#a); }
+          .fail { stroke: #C65B3F; stroke-width: 2.6; fill: none; stroke-dasharray: 8 6; marker-end: url(#w); }
+          .lbl { font-size: 14.5px; font-weight: 900; }
+        </style>
+        <text class="lane" x="0" y="12">1 · SEE AND DECIDE</text>
+        <g class="m"><rect x="0" y="22" width="170" height="62" rx="10"/><text class="t" x="85" y="48">tray changed?</text><text class="t" x="85" y="70">background diff</text></g>
+        <g class="m"><rect x="200" y="22" width="150" height="62" rx="10"/><text class="t" x="275" y="48">item still</text><text class="t" x="275" y="70">for 0.5 s</text></g>
+        <g class="d"><rect x="380" y="22" width="170" height="62" rx="10"/><text class="t" x="465" y="48">YOLO26n</text><text class="t" x="465" y="70">finds the item</text></g>
+        <g class="d"><rect x="580" y="22" width="190" height="62" rx="10"/><text class="t" x="675" y="48">DINOv3 ViT-B k-NN</text><text class="t" x="675" y="70">what material?</text></g>
+        <path class="ar" d="M170,53 H197"/><path class="ar" d="M350,53 H377"/><path class="ar" d="M550,53 H577"/>
+        <path class="ar" d="M675,84 V108 H85 V137"/>
+        <text class="lbl" x="250" y="102" fill="#2F7A4D">metal or plastic ↓</text>
+        <text class="lane" x="120" y="128">2 · PICK AND PLACE</text>
+        <g class="m"><rect x="0" y="140" width="170" height="62" rx="10"/><text class="t" x="85" y="166">hover pose</text><text class="t" x="85" y="188">(scripted)</text></g>
+        <g class="d"><rect x="200" y="140" width="150" height="62" rx="10"/><text class="t" x="275" y="166">pick model</text><text class="t" x="275" y="188">ACT + DINOv3</text></g>
+        <g class="m"><rect x="380" y="140" width="170" height="62" rx="10"/><text class="t" x="465" y="166">grasp check</text><text class="t" x="465" y="188">gripper servo</text></g>
+        <g class="b"><rect x="580" y="140" width="190" height="62" rx="10"/><text class="t" x="675" y="166">carry to the</text><text class="t" x="675" y="188">metal / plastic bin</text></g>
+        <path class="ar" d="M170,171 H197"/><path class="ar" d="M350,171 H377"/><path class="ar" d="M550,171 H577"/>
+        <g class="x"><rect x="835" y="72" width="165" height="80" rx="12"/><text class="t" x="917" y="106">trap doors</text><text class="t" x="917" y="130">→ mixed bin</text></g>
+        <path class="fail" d="M770,53 H917 V69"/>
+        <text class="lbl" x="782" y="44" fill="#C65B3F">other / not sure</text>
+        <path class="fail" d="M465,202 V226 H917 V155"/>
+        <text class="lbl" x="590" y="221" fill="#C65B3F">3 failed grasps</text>
+      </svg>
+    </div>
+    <div class="legend small">
+      <span><span class="k" style="background:var(--forest)"></span><b>MODEL</b> <span class="muted">what the item is, and the grasp</span></span>
+      <span><span class="k" style="background:var(--mint);border:1px solid var(--sage)"></span><b>MATH</b> <span class="muted">state machine, minimum-jerk moves between captured poses</span></span>
+      <span><span class="k" style="background:var(--warn)"></span><b>ESP32</b> <span class="muted">trap doors</span></span>
+    </div>
+  </div>
+
+  <!-- row 3 -->
+  <div class="row">
+    <div class="card">
+      <h2><span class="no">4</span>Why this method<span class="crit">choices &amp; alternatives</span></h2>
+      <table>
+        <tr><th>Choice</th><th>Why, and what we dropped</th></tr>
+        <tr><td>Learn only hover → lifted</td><td>the grasp is 17 % of a demo (3.1 s); a script does the other 83 % perfectly. Before: one ACT per material for the whole 20 s</td></tr>
+        <tr><td>Closed box</td><td>models only work in the scene they were recorded in: own light, fixed cameras</td></tr>
+        <tr><td>One-class YOLO26n</td><td>as accurate as the transformer RT-DETR-L (CV mAP<sub>50</sub> 0.987 vs 0.980) at 6 vs 48 ms a frame, 13× fewer parameters; also finds unlabelled items</td></tr>
+        <tr><td>DINOv3 + k-NN</td><td>open set: no “other” class to train, a new item is just new crops. Lowest wrong-bin rate in CV (2.9 %), and the only classifier that needs no extra photos. Fine-tuned ViT-B has the best CV accuracy (92.7 %), but only with 2 k Kaggle photos</td></tr>
+        <tr><td>ACT + frozen DINOv3</td><td>pretrained features for new items and light; 1.5 s chunks. Dropped: SmolVLA (failed pilot)</td></tr>
+        <tr><td>Doubt → mixed bin</td><td>a wrong item spoils a bin; a can in the mixed bin loses only one item</td></tr>
+      </table>
+      <div class="bars" style="width:62%">
+        <div class="sub">Which DINO features: right bin, held-out items</div>
+        <div class="tiny muted" style="margin-top:-1mm">gallery check on dataset v1: each of 24 items held out in turn, 85 crops</div>
+        <div class="bar"><span class="lbl">ViT-S class token</span><span class="track"><span class="fill" style="display:block;width:45%"></span></span><span class="v">45 %</span></div>
+        <div class="bar"><span class="lbl">+ augmentation</span><span class="track"><span class="fill" style="display:block;width:51%"></span></span><span class="v">51 %</span></div>
+        <div class="bar"><span class="lbl">ViT-L + augm.</span><span class="track"><span class="fill" style="display:block;width:66%"></span></span><span class="v">66 %</span></div>
+        <div class="bar best"><span class="lbl">ViT-B patch mean</span><span class="track"><span class="fill" style="display:block;width:79%"></span></span><span class="v">79 %</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2><span class="no">5</span>Results<span class="crit">in the box</span></h2>
+      <div class="bars">
+        <div class="sub">Never-seen items in the box: right bin</div>
+        <div class="tiny muted" style="margin-top:-1mm">167 pictures of 4 held-out items, scored once · top bar: our data only · lower bar: + 2 k Kaggle photos</div>
+        <div class="bar best"><span class="lbl">DINOv3 + k-NN</span><span class="track dual"><span class="fill" style="width:99.4%"></span><span class="fill k" style="width:99.4%"></span></span><span class="v">99 / 99 %</span></div>
+        <div class="bar"><span class="lbl">fine-tuned ViT-B</span><span class="track dual"><span class="fill o" style="width:81.4%"></span><span class="fill k" style="width:96.4%"></span></span><span class="v">81 / 96 %</span></div>
+        <div class="bar"><span class="lbl">YOLO-cls</span><span class="track dual"><span class="fill o" style="width:84.4%"></span><span class="fill k" style="width:86.2%"></span></span><span class="v">84 / 86 %</span></div>
+        <div class="tiny">into the wrong bin, our data only: <b style="color:var(--fern)">DINO 0 %</b> · ViT-B 8.4 % · YOLO-cls 5.4 %</div>
+      </div>
+      <div class="two">
+        <div>
+          <div class="frames"><img src="figures/front_0.jpg" alt=""><img src="figures/front_1.jpg" alt=""><img src="figures/front_2.jpg" alt=""></div>
+          <div class="tiny muted" style="margin-top:1.2mm">top camera: detector boxes, coloured by material</div>
+        </div>
+        <div class="det">
+          <div class="h">Detector</div><div class="h">mAP<sub>50</sub> CV · test</div><div class="h">speed · size</div>
+          <div><b>YOLO26n</b></div><div class="win">0.987 · 0.965</div><div class="win">6 ms · 2.5 M</div>
+          <div>RT-DETR-L</div><div>0.980 · 0.977</div><div>48 ms · 32.8 M</div>
+        </div>
+      </div>
+      <div class="pts small">
+        <div class="pt"><i class="ok"></i><div><b>Dataset v2</b> (2–13 Dec): 263 demos of 6 items from 68 fixed start positions (standing, lying, caps, free); 197 end with the item lifted. Scripted moves sped up: home → hover 2.1 → 1.6 s.</div></div>
+        <div class="pt"><i class="wait"></i><div><b>On the arm:</b> the pilot pick model (32 demos) sorted plastic bottles but missed crushed cans. ACT-DINO and Diffusion Policy are trained on the first 120 v2 demos; per-item trials on the arm are next.</div></div>
+      </div>
+    </div>
+  </div>
+  <!-- row 4 -->
+  <div class="row">
+    <div class="card">
+      <h2><span class="no">6</span>Strengths, limits, edge cases<span class="crit">where it breaks</span></h2>
+      <div class="limits">
+        <div class="pts small">
+          <div class="pt"><i class="ok"></i><div>Never guesses: doubt, a rolling item or 3 failed grasps send the item to the mixed bin</div></div>
+          <div class="pt"><i class="ok"></i><div>A new item needs only new crops in the gallery, no retraining</div></div>
+          <div class="pt"><i class="risk"></i><div><b>Unusual shapes are rejected:</b> crushed can 3/4, loose bottle handle 4/4 went to mixed</div></div>
+          <div class="pt"><i class="risk"></i><div><b>A foil blister looks like metal:</b> 1 of its 7 crops went to the metal bin</div></div>
+          <div class="pt"><i class="risk"></i><div>Clear plastic on the light tray barely changes the image, so YOLO also wakes the robot</div></div>
+          <div class="pt"><i class="risk"></i><div>Moving a camera or the box means recording the data again</div></div>
+          <div class="pt"><i class="risk"></i><div>Few items: v2 has 6 training items and one metal can design; the folds vary a lot</div></div>
+          <div class="pt"><i class="risk"></i><div><b>An unknown item can look like plastic:</b> while recording, a new spiral hair tie (“other”) was called plastic 35 of 47 times. The test set has no “other” item yet; in CV 81 % of them were kept out</div></div>
+        </div>
+        <div><img src="figures/crops_metal_grid.jpg" alt=""><div class="tiny muted" style="margin-top:1.2mm">metal items; the crushed can (top right) is the hard one</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2><span class="no">7</span>Conclusions<span class="crit">take-aways</span></h2>
+      <div class="pts">
+        <div class="pt"><i class="ok"></i><div><b>Split the task.</b> Models only see and grasp; scripted moves do the rest. Far fewer demos are needed, and a failure points at one part.</div></div>
+        <div class="pt"><i class="ok"></i><div><b>Open set for free.</b> A frozen DINOv3 with k-NN needs no training: 99.4 % of never-seen cans and bottles went to the right bin with our data alone, where a fine-tuned ViT-B needed 2 k extra photos. Unknown items are its weak spot (81 % kept out in CV). <i style="all:unset;font-style:italic">How</i> features are pooled mattered more than model size.</div></div>
+        <div class="pt"><i class="ok"></i><div><b>Data beats tuning.</b> More tuning gained at most 2 crops; the next gains come from more metal and deformed items.</div></div>
+      </div>
+      <div><b style="color:var(--fern)">Next:</b> retrain the pick models on all 263 demos, ACT vs Diffusion Policy per item on the arm, “other” items in the test set, a Jetson instead of a laptop.</div>
+      <div class="takeaway"><b>Take-away:</b> let models do only what is hard to script, and give them a safe way to say “not sure”.</div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  Cleany · UCU AI course 2026 · built with LeRobot, YOLO26, DINOv3 ·
+  [1] EGUR-A, arXiv 2605.17818 · [2] The Imitator Game, arXiv 2608.22301 · so101-block-to-bin (GitHub) · RF-DETR vs YOLO (Roboflow) · DINOv3, arXiv 2508.10104
+</footer>
+<div class="bottombar"></div>
+</div>
+<script>
+// Fit the cards into A2: scale <main> with CSS zoom (it reflows to full width) until the page does not overflow.
+(function fit() {
+  const page = document.querySelector('.page'), main = document.querySelector('main');
+  const over = () => page.scrollHeight > page.clientHeight + 1;
+  let lo = 0.6, hi = 1.0;
+  main.style.flex = 'none';
+  main.style.zoom = hi; if (!over()) { main.style.flex = '1'; return; }
+  for (let i = 0; i < 18; i++) { const z = (lo + hi) / 2; main.style.zoom = z; if (over()) hi = z; else lo = z; }
+  main.style.zoom = lo; main.style.flex = '1';
+  document.documentElement.dataset.zoom = lo.toFixed(3);
+})();
+</script>
+</body>
+</html>
