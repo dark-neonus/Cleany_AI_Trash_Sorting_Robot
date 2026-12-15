@@ -1,0 +1,17 @@
+id: o-usb-fan
+class: other
+kind: object
+name: usb-fan
+design: usb-fan
+copies: 1
+crushed: false
+target: 3
+recorded: 20
+source:
+  photo: recorder
+  session: 20261215T002916297
+  box:
+  - 242.0
+  - 310.0
+  - 322.0
+  - 390.0

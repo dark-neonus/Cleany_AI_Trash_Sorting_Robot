@@ -1,0 +1,17 @@
+id: o-yellow-ball
+class: other
+kind: object
+name: yellow-ball
+design: yellow-ball
+copies: 1
+crushed: false
+target: 3
+recorded: 21
+source:
+  photo: recorder
+  session: 20261215T002916297
+  box:
+  - 202.0
+  - 290.0
+  - 326.0
+  - 394.0

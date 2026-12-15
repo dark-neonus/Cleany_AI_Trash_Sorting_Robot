@@ -1,0 +1,17 @@
+id: o-fast-charge-cable-box
+class: other
+kind: object
+name: fast-charge-cable-box
+design: fast-charge-cable-box
+copies: 1
+crushed: false
+target: 3
+recorded: 24
+source:
+  photo: recorder
+  session: 20261215T024146087
+  box:
+  - 202.0
+  - 170.0
+  - 370.0
+  - 478.0

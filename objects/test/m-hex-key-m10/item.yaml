@@ -1,0 +1,17 @@
+id: m-hex-key-m10
+class: metal
+kind: can
+name: hex-key-m10
+design: hex-key-m10
+copies: 1
+crushed: false
+target: 3
+recorded: 0
+source:
+  photo: recorder
+  session: 20261215T002916297
+  box:
+  - 242.0
+  - 246.0
+  - 334.0
+  - 402.0

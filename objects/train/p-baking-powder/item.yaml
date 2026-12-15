@@ -1,0 +1,17 @@
+id: p-baking-powder
+class: plastic
+kind: bottle
+name: baking-powder
+design: baking-powder
+copies: 1
+crushed: false
+target: 3
+recorded: 49
+source:
+  photo: recorder
+  session: 20261213T152606397
+  box:
+  - 262.0
+  - 262.0
+  - 346.0
+  - 398.0

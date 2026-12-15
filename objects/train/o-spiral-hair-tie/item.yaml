@@ -1,0 +1,17 @@
+id: o-spiral-hair-tie
+class: other
+kind: object
+name: spiral-hair-tie
+design: spiral-hair-tie
+copies: 1
+crushed: false
+target: 3
+recorded: 47
+source:
+  photo: recorder
+  session: 20261213T152606397
+  box:
+  - 250.0
+  - 278.0
+  - 358.0
+  - 382.0

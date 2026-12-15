@@ -1,0 +1,17 @@
+id: p-keratine-lpp-shampoo
+class: plastic
+kind: bottle
+name: keratine-lpp-shampoo
+design: keratine-lpp-shampoo
+copies: 1
+crushed: false
+target: 3
+recorded: 47
+source:
+  photo: recorder
+  session: 20261213T174853260
+  box:
+  - 254.0
+  - 194.0
+  - 378.0
+  - 450.0

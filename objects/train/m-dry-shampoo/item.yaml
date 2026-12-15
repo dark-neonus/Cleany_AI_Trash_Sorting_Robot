@@ -1,0 +1,17 @@
+id: m-dry-shampoo
+class: metal
+kind: can
+name: dry-shampoo
+design: dry-shampoo
+copies: 1
+crushed: false
+target: 3
+recorded: 37
+source:
+  photo: recorder
+  session: 20261215T002427299
+  box:
+  - 250.0
+  - 166.0
+  - 358.0
+  - 478.0
