@@ -33,17 +33,19 @@ detector:
 
 classifier:
   type: dino                # dino | yolo (YOLO's own class; 'other' below yolo_min_conf)
-  # ViT-B with the mean of the patch tokens: on the 85 box crops of 2026-11-30 (each item held out
-  # in turn), 79% of metal/plastic crops sorted right vs 51% for ViT-S CLS, still none in the wrong
-  # bin, 94% of `other` crops kept out (scripts/tools/build_gallery.sh prints the table).
+  # ViT-B CLS token + L2 linear probe (fit_probe in dino_classifier.py) with tight crop_pad=0.05:
+  # on 463 clean pick+pick_v2 frames (5-fold by object) + 318 held-out test images (2026-12-15),
+  # linear probe lifts CV accuracy from 74% -> 87% and cuts wrong-bin rate from 5.8% -> ~0.6-1.1%
+  # (0.0-0.6% wrong bin and 98-100% other kept out on held-out test).
   backbone: facebook/dinov3-vitb16-pretrain-lvd1689m      # gated: accept the licence on the Hub
   fallback_backbone: facebook/dinov2-with-registers-base   # used when the backbone cannot be loaded
-  pooling: mean             # mean | cls (the class token)
-  gallery: models/dino/gallery.npz  # scripts/tools/build_gallery.sh
-  k: 3
-  max_distance: 0.4         # farther than this from every known crop -> other; same results from 0.38 to 0.5
-  min_margin: 0.03          # UNCALIBRATED: metal and plastic closer than this to each other -> other
-  crop_pad: 0.15
+  pooling: cls              # cls | mean (cls avoids tray-background dilution when paired with the linear probe)
+  gallery: models/dino/gallery.npz  # scripts/tools/build_gallery.sh --yolo-frames data/pick/items/yolo --yolo-frames data/pick_v2/items/yolo
+  min_confidence: 0.60      # linear probe: send to other when top-class probability is below this
+  k: 3                      # fallback for k-NN-only galleries without a stored linear probe
+  max_distance: 0.4
+  min_margin: 0.03
+  crop_pad: 0.05
   yolo_min_conf: 0.6
 
 display:

@@ -99,20 +99,69 @@ class Gallery:
     labels: np.ndarray  # (N,) class names
     groups: np.ndarray  # (N,) where each crop came from (episode or item), for held-out evaluation
     backbone: str
+    # Optional L2-regularised linear probe trained on the gallery embeddings (pure NumPy inference).
+    # When present, decide() uses it instead of k-NN; older galleries without it keep using k-NN.
+    probe_weights: np.ndarray | None = None  # (C, D)
+    probe_bias: np.ndarray | None = None  # (C,)
+    probe_classes: np.ndarray | None = None  # (C,) class names
+    probe_threshold: float | None = None  # default min confidence for metal/plastic
 
     def save(self, path: Path):
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(path, embeddings=self.embeddings, labels=self.labels, groups=self.groups,
-                            backbone=np.array(self.backbone))
+        arrays = {"embeddings": self.embeddings, "labels": self.labels, "groups": self.groups,
+                  "backbone": np.array(self.backbone)}
+        if self.probe_weights is not None and self.probe_bias is not None and self.probe_classes is not None:
+            arrays["probe_weights"] = self.probe_weights.astype(np.float32)
+            arrays["probe_bias"] = self.probe_bias.astype(np.float32)
+            arrays["probe_classes"] = np.asarray(self.probe_classes)
+            if self.probe_threshold is not None:
+                arrays["probe_threshold"] = np.array(float(self.probe_threshold), dtype=np.float32)
+        np.savez_compressed(path, **arrays)
 
     @classmethod
     def load(cls, path: Path) -> "Gallery":
         data = np.load(Path(path), allow_pickle=False)
-        return cls(data["embeddings"], data["labels"], data["groups"], str(data["backbone"]))
+        probe_weights = data["probe_weights"] if "probe_weights" in data else None
+        probe_bias = data["probe_bias"] if "probe_bias" in data else None
+        probe_classes = data["probe_classes"] if "probe_classes" in data else None
+        probe_threshold = float(data["probe_threshold"]) if "probe_threshold" in data else None
+        return cls(data["embeddings"], data["labels"], data["groups"], str(data["backbone"]),
+                   probe_weights, probe_bias, probe_classes, probe_threshold)
 
     def subset(self, mask: np.ndarray) -> "Gallery":
         return Gallery(self.embeddings[mask], self.labels[mask], self.groups[mask], self.backbone)
+
+
+def fit_probe(embeddings: np.ndarray, labels: np.ndarray, c: float = 3.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Fit an L2-regularised balanced multinomial linear probe in PyTorch (no sklearn dependency).
+
+    Minimises sum_i w_{y_i} * CE(W x_i + b, y_i) + 1/(2c) * ||W||_F^2 via L-BFGS (convex global optimum).
+    Returns (weights (C, D), bias (C,), classes (C,)).
+    """
+    import torch
+
+    classes, y_idx = np.unique(labels, return_inverse=True)
+    x = torch.as_tensor(np.asarray(embeddings, dtype=np.float32))
+    y = torch.as_tensor(y_idx, dtype=torch.long)
+    counts = torch.bincount(y, minlength=len(classes)).float().clamp(min=1.0)
+    sample_w = (len(y) / (len(classes) * counts))[y]
+
+    d, n_cls = x.shape[1], len(classes)
+    w = torch.zeros((n_cls, d), dtype=torch.float32, requires_grad=True)
+    b = torch.zeros(n_cls, dtype=torch.float32, requires_grad=True)
+    opt = torch.optim.LBFGS([w, b], lr=1.0, max_iter=200, line_search_fn="strong_wolfe")
+
+    def closure():
+        opt.zero_grad()
+        logits = x @ w.T + b
+        ce = torch.nn.functional.cross_entropy(logits, y, reduction="none")
+        loss = (ce * sample_w).sum() + (0.5 / c) * (w * w).sum()
+        loss.backward()
+        return loss
+
+    opt.step(closure)
+    return w.detach().numpy().astype(np.float32), b.detach().numpy().astype(np.float32), classes
 
 
 @dataclass
@@ -122,9 +171,27 @@ class Decision:
     reason: str
 
 
-def decide(embedding: np.ndarray, gallery: Gallery, k: int, max_distance: float, min_margin: float) -> Decision:
-    """The rule in the module docstring, for one (averaged) embedding."""
+def decide(embedding: np.ndarray, gallery: Gallery, k: int, max_distance: float, min_margin: float,
+           min_confidence: float | None = None) -> Decision:
+    """Classify one (averaged) embedding: linear probe when stored in the gallery, else k-NN."""
     embedding = normalise(np.asarray(embedding, dtype=np.float32))
+    if gallery.probe_weights is not None and gallery.probe_bias is not None and gallery.probe_classes is not None:
+        logits = gallery.probe_weights @ embedding + gallery.probe_bias
+        logits = logits - float(np.max(logits))
+        exp = np.exp(logits)
+        probs = exp / float(exp.sum())
+        # 1 - p keeps the "smaller is closer" convention of Decision.distances for logs and UIs
+        distances = {str(cls): round(float(1.0 - p), 4) for cls, p in zip(gallery.probe_classes, probs)}
+        best_idx = int(np.argmax(probs))
+        best = str(gallery.probe_classes[best_idx])
+        p_best = float(probs[best_idx])
+        threshold = min_confidence if min_confidence is not None else (gallery.probe_threshold or 0.60)
+        if best not in SORTABLE:
+            return Decision("other", distances, f"closest to {best} ({p_best:.2f})")
+        if p_best < threshold:
+            return Decision("other", distances, f"low confidence ({best} {p_best:.2f} < {threshold})")
+        return Decision(best, distances, f"ok ({p_best:.2f})")
+
     distances = {}
     for cls in np.unique(gallery.labels):
         sims = gallery.embeddings[gallery.labels == cls] @ embedding
@@ -155,10 +222,11 @@ class Classifier:
         self.k = config.get("k", 5)
         self.max_distance = config["max_distance"]
         self.min_margin = config["min_margin"]
+        self.min_confidence = config.get("min_confidence")
 
     def classify(self, crops_rgb: list[np.ndarray]) -> Decision:
         """One decision from all crops of one item (the settled frames): embeddings averaged."""
         if not crops_rgb:
             return Decision("other", {}, "no crop")
         mean = self.embedder(crops_rgb).mean(axis=0)
-        return decide(mean, self.gallery, self.k, self.max_distance, self.min_margin)
+        return decide(mean, self.gallery, self.k, self.max_distance, self.min_margin, self.min_confidence)

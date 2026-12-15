@@ -177,6 +177,28 @@ def test_decide_known_unknown_and_ambiguous():
     assert between.cls == "other" and "too close" in between.reason
 
 
+def test_decide_linear_probe_and_roundtrip(tmp_path):
+    from dino_classifier import fit_probe
+
+    rng = np.random.default_rng(1)
+    emb = normalise(np.concatenate([
+        np.eye(16)[0] + 0.05 * rng.normal(size=(10, 16)),
+        np.eye(16)[1] + 0.05 * rng.normal(size=(10, 16)),
+        np.eye(16)[2] + 0.05 * rng.normal(size=(10, 16)),
+    ]))
+    labels = np.array(["metal"] * 10 + ["plastic"] * 10 + ["other"] * 10)
+    w, b, classes = fit_probe(emb, labels, c=3.0)
+    g = Gallery(emb, labels, np.arange(30).astype(str), "test", w, b, classes, 0.60)
+    path = tmp_path / "gallery.npz"
+    g.save(path)
+    loaded = Gallery.load(path)
+    assert decide(np.eye(16)[0], loaded, k=3, max_distance=0.3, min_margin=0.05).cls == "metal"
+    assert decide(np.eye(16)[1], loaded, k=3, max_distance=0.3, min_margin=0.05).cls == "plastic"
+    assert decide(np.eye(16)[2], loaded, k=3, max_distance=0.3, min_margin=0.05).cls == "other"
+    ambiguous = decide(np.eye(16)[0] + np.eye(16)[1], loaded, k=3, max_distance=0.3, min_margin=0.05, min_confidence=0.8)
+    assert ambiguous.cls == "other" and "low confidence" in ambiguous.reason
+
+
 # --- door ----------------------------------------------------------------------------------------
 
 class FakeClock:

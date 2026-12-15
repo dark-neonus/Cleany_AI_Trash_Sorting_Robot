@@ -34,11 +34,11 @@ dataset of 2026-11: it stays as it is, nothing new is recorded there.)
 scripts/dataset/sync.sh pull pick_v2
 ```
 
-Rebuild the DINO material gallery from the pulled crops (not in git; needed after new crops or a new
-`classifier.backbone`). It prints the accuracy per `max_distance`
+Rebuild the DINO material gallery and linear probe from the pulled frames (not in git; needed after new recordings or a
+change in `classifier.*`). It prints held-out leave-one-object-out accuracy per `min_confidence`
 
 ```bash
-scripts/tools/build_gallery.sh --crops data/pick_v2/items/crops
+scripts/tools/build_gallery.sh --yolo-frames data/pick/items/yolo --yolo-frames data/pick_v2/items/yolo --augment 0
 ```
 
 Download the newest models. The configs say `latest`, so the pipeline and the recorder use the newest

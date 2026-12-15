@@ -39,7 +39,7 @@ import yaml
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT / "scripts" / "common"))
 from box_logic import crop_box, load_yaml  # noqa: E402
-from dino_classifier import Embedder, Gallery, decide  # noqa: E402
+from dino_classifier import Embedder, Gallery, decide, fit_probe  # noqa: E402
 from item_registry import Registry  # noqa: E402
 
 CLASSES = ("metal", "plastic", "other")
@@ -105,6 +105,75 @@ def folder_crops(root: Path, registry: Registry | None = None, skipped: list | N
                 yield cv2.cvtColor(cv2.imread(str(path)), cv2.COLOR_BGR2RGB), cls, f"{cls}/{group}"
 
 
+def yolo_frames_crops(root: Path, pad: float, registry: Registry | None = None, skipped: list | None = None):
+    """Cut crops from a pick recorder's yolo/ folder (frames.jsonl + images/ + labels/) with exact `pad`."""
+    import json
+
+    registry = registry or Registry()
+    frames_path = root / "frames.jsonl"
+    if not frames_path.exists():
+        return
+    for line in frames_path.read_text().splitlines():
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        cls = row.get("material")
+        if row.get("kind") == "empty_tray" or cls not in CLASSES:
+            continue
+        img_path = root / "images" / row["image"]
+        lbl_path = root / "labels" / f"{img_path.stem}.txt"
+        if not img_path.exists() or not lbl_path.exists() or not lbl_path.read_text().strip():
+            continue
+        item_name = row.get("item") or img_path.stem
+        item = registry.held_out(item_name)
+        if item is not None and item.split == "test":
+            if skipped is not None:
+                skipped.append(img_path)
+            continue
+        image = cv2.cvtColor(cv2.imread(str(img_path)), cv2.COLOR_BGR2RGB)
+        h, w = image.shape[:2]
+        _, cx, cy, bw, bh = (float(v) for v in lbl_path.read_text().splitlines()[0].split()[:5])
+        box = [(cx - bw / 2) * w, (cy - bh / 2) * h, (cx + bw / 2) * w, (cy + bh / 2) * h]
+        crop = crop_box(image, box, pad)
+        if crop is not None:
+            yield crop, cls, f"{cls}/{item_name}"
+
+
+def evaluate_probe(gallery: Gallery, original: np.ndarray, c: float = 3.0,
+                   thresholds=(0.50, 0.55, 0.60, 0.65, 0.70, 0.80)):
+    """Held-out evaluation of the linear probe: each object group held out in turn."""
+    groups = np.unique(gallery.groups)
+    print(f"\nHeld-out linear probe evaluation: each of {len(groups)} groups against the others (C={c})")
+    print(f"{'min_conf':>12}  {'correct':>8}  {'wrong bin':>9}  {'-> other':>8}  {'other kept out':>14}")
+    # Fit one probe per held-out group once, then sweep thresholds
+    per_group = []
+    for group in groups:
+        held = gallery.groups == group
+        rest = gallery.subset(~held)
+        w, b, classes = fit_probe(rest.embeddings, rest.labels, c=c)
+        rest.probe_weights, rest.probe_bias, rest.probe_classes = w, b, classes
+        query = held & original
+        per_group.append((rest, gallery.embeddings[query], gallery.labels[query]))
+    for thr in thresholds:
+        counts = Counter()
+        for rest, embs, truths in per_group:
+            for emb, truth in zip(embs, truths):
+                got = decide(emb, rest, 3, 0.4, 0.03, min_confidence=thr).cls
+                if truth == "other":
+                    counts["other_total"] += 1
+                    counts["other_ok"] += got == "other"
+                else:
+                    counts["sortable"] += 1
+                    counts["correct"] += got == truth
+                    counts["wrong"] += got not in (truth, "other")
+                    counts["rejected"] += got == "other"
+        n = max(counts["sortable"], 1)
+        other = (f"{counts['other_ok']}/{counts['other_total']}" if counts["other_total"] else "no examples")
+        print(f"{thr:>12.2f}  {counts['correct'] / n:>8.1%}  {counts['wrong'] / n:>9.1%}  "
+              f"{counts['rejected'] / n:>8.1%}  {other:>14}")
+    print("Pick the min_confidence with an acceptable wrong-bin rate and set it in config/box_pipeline.yaml.")
+
+
 def evaluate(gallery: Gallery, k: int, margin: float, original: np.ndarray | None = None,
              distances=(0.2, 0.25, 0.3, 0.35, 0.4, 0.5)):
     """original: which gallery entries are real crops (the rest are augmented copies, not queried)."""
@@ -139,29 +208,38 @@ def main():
     config = load_yaml(PROJECT_ROOT / "config" / "box_pipeline.yaml")["classifier"]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--yolo-dataset", type=Path)
-    parser.add_argument("--crops", type=Path)
+    parser.add_argument("--yolo-frames", type=Path, action="append", default=[],
+                        help="pick recorder yolo/ folder(s) (re-cuts crops using classifier.crop_pad)")
+    parser.add_argument("--crops", type=Path, action="append", default=[],
+                        help="crops folder(s) DIR/<class>/*.jpg (may be given multiple times)")
     parser.add_argument("--output", type=Path, default=PROJECT_ROOT / config["gallery"])
     parser.add_argument("--device", default=None)
     parser.add_argument("--augment", type=int, default=4, help="augmented copies per crop (0: none)")
+    parser.add_argument("--no-probe", action="store_true", help="skip fitting the linear probe (use k-NN only)")
+    parser.add_argument("--probe-c", type=float, default=3.0, help="L2 inverse regularisation C for the linear probe")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--items", type=Path, default=PROJECT_ROOT / "objects",
                         help="object library (or an items.yaml): held-out test items are skipped")
     parser.add_argument("--labels", type=Path, default=PROJECT_ROOT / "config" / "item_labels.yaml")
     args = parser.parse_args()
-    if not args.yolo_dataset and not args.crops:
-        sys.exit("Give --yolo-dataset and/or --crops")
+    if not args.yolo_dataset and not args.crops and not args.yolo_frames:
+        sys.exit("Give --yolo-dataset, --yolo-frames and/or --crops")
 
     import torch
 
     device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
     samples = []
+    pad = config.get("crop_pad", 0.15)
+    registry = Registry.load(args.items, args.labels) if (args.crops or args.yolo_frames) else None
+    skipped = []
     if args.yolo_dataset:
-        samples += list(yolo_crops(args.yolo_dataset, config.get("crop_pad", 0.15)))
-    if args.crops:
-        skipped = []
-        samples += list(folder_crops(args.crops, Registry.load(args.items, args.labels), skipped))
-        if skipped:
-            print(f"Skipped {len(skipped)} crops of held-out test items")
+        samples += list(yolo_crops(args.yolo_dataset, pad))
+    for frames_dir in args.yolo_frames:
+        samples += list(yolo_frames_crops(frames_dir, pad, registry, skipped))
+    for crops_dir in args.crops:
+        samples += list(folder_crops(crops_dir, registry, skipped))
+    if skipped:
+        print(f"Skipped {len(skipped)} crops of held-out test items")
     if not samples:
         sys.exit("No crops found")
     crops, labels, groups = zip(*samples)
@@ -178,10 +256,20 @@ def main():
 
     embedder = Embedder.from_config(config, device)
     print(f"Backbone: {embedder.backbone}")
-    gallery = Gallery(embedder(list(crops)), np.array(labels), np.array(groups), embedder.backbone)
+    embeddings = embedder(list(crops))
+    labels_arr, groups_arr = np.array(labels), np.array(groups)
+    gallery = Gallery(embeddings, labels_arr, groups_arr, embedder.backbone)
+    if not args.no_probe and len(set(labels)) >= 2:
+        w, b, classes = fit_probe(embeddings, labels_arr, c=args.probe_c)
+        gallery.probe_weights, gallery.probe_bias, gallery.probe_classes = w, b, classes
+        gallery.probe_threshold = float(config.get("min_confidence", 0.60))
+        print(f"Fitted linear probe ({len(classes)} classes, C={args.probe_c}, min_confidence={gallery.probe_threshold})")
     gallery.save(args.output)
     print(f"Saved {args.output}")
-    evaluate(gallery, config.get("k", 5), config["min_margin"], np.array(original))
+    if gallery.probe_weights is not None:
+        evaluate_probe(gallery, np.array(original), c=args.probe_c)
+    else:
+        evaluate(gallery, config.get("k", 5), config["min_margin"], np.array(original))
 
 
 if __name__ == "__main__":
