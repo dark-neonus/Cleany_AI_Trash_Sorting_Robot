@@ -13,9 +13,11 @@ it directly.
 
 | Name in `config/default.yaml` | Hub repo | What it is |
 |---|---|---|
-| `yolo` | `latest`: the newest `cleany-ai/setupv3_yolo_*` | One-class (`item`) YOLO26n for the front camera, trained on the box's frames (`data/pick/items/yolo`): the box pipeline and the pick recorder use its boxes. The old setup's detector with material classes: [`cleany-ai/setupv2_yolo_20261020_2008`](https://huggingface.co/cleany-ai/setupv2_yolo_20261020_2008) |
-| `yolo_base` | [`cleany-ai/yolo_kaggle_garbage_20261016_2356`](https://huggingface.co/cleany-ai/yolo_kaggle_garbage_20261016_2356) | Kaggle-only YOLO, the starting point for YOLO training |
-| pick model (`grasp.model` in `config/box_pipeline.yaml`) | `latest`: the newest `cleany-ai/setupv3_act[_dino]_pick_*` | The box pipeline's grasp; `GRASP_MODEL` overrides it for one run |
+| `yolo` | `latest`: [`cleany-ai/setupv3_yolo_20261215_0700`](https://huggingface.co/cleany-ai/setupv3_yolo_20261215_0700) | One-class (`item`) YOLO26n for the front camera, trained on 512 clean box frames (`pick` + `pick_v2`, 60 epochs; test `mAP50 = 0.945` at `3.6 ms`) |
+| `yolo_base` | [`cleany-ai/yolo_kaggle_garbage_20261016_2356`](https://huggingface.co/cleany-ai/yolo_kaggle_garbage_20261016_2356) | Kaggle-only YOLO, optional starting point for YOLO training |
+| `classifier.gallery` (`config/box_pipeline.yaml`) | [`cleany-ai/setupv3_dino_gallery_20261215`](https://huggingface.co/cleany-ai/setupv3_dino_gallery_20261215) | `gallery.npz`: 463 DINOv3 ViT-B CLS embeddings + L2 Linear Probe (`C=3.0`, `min_confidence=0.60`); rebuild locally with `scripts/tools/build_gallery.sh` |
+| pick model (`grasp.model` in `config/box_pipeline.yaml`) | `latest`: [`cleany-ai/setupv3_act_dino_pick_v2_20261215_0706`](https://huggingface.co/cleany-ai/setupv3_act_dino_pick_v2_20261215_0706) | Primary ACT + frozen DINOv3 pick policy trained on all 376 `pick_v2` episodes (50k steps); `GRASP_MODEL` overrides it |
+| Diffusion Policy (comparison) | [`cleany-ai/setupv3_diffusion_resized_pick_v2_20261204_2213`](https://huggingface.co/cleany-ai/setupv3_diffusion_resized_pick_v2_20261204_2213) | Comparison Diffusion Policy (`diffusion_resized`) trained on `pick_v2` (14k steps); pass via `GRASP_MODEL=...` |
 
 Names are `<setup>_<model>_<YYYYmmdd_HHMM>`: a model only works with the physical setup it was
 trained on (`setupv3` is the current box), and the timestamp is when its training finished.

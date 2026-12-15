@@ -105,7 +105,7 @@
 
   /* results */
   .bars { display: flex; flex-direction: column; gap: 1.8mm; }
-  .bar { display: grid; grid-template-columns: 34mm 1fr 19mm; align-items: center; gap: 2.5mm; font-size: 11.5pt; }
+  .bar { display: grid; grid-template-columns: 38mm 1fr 24mm; align-items: center; gap: 2.5mm; font-size: 11.5pt; }
   .bar .lbl { text-align: right; font-weight: 400; }
   .bar .track { height: 5.4mm; background: var(--paper); border-radius: 1.2mm; overflow: hidden; }
   .bar .fill { height: 100%; background: var(--sage); border-radius: 1.2mm; }
@@ -154,11 +154,11 @@
 </header>
 
 <section class="kpis">
-  <div class="kpi"><div class="n">346</div><div class="l">pick demos recorded in the box: 263 in dataset v2 + 83 in v1 (65 k frames)</div></div>
-  <div class="kpi"><div class="n">99.4<small>%</small></div><div class="l">never-seen items put in the right bin (167 pictures)</div></div>
-  <div class="kpi"><div class="n">0<small>%</small></div><div class="l">of held-out cans and bottles put into the wrong bin</div></div>
-  <div class="kpi"><div class="n">0.965</div><div class="l">item detector mAP<sub>50</sub> on never-seen items</div></div>
-  <div class="kpi"><div class="n">5<small>-fold</small></div><div class="l">cross-validation split by object; the test items scored only once</div></div>
+  <div class="kpi"><div class="n">459</div><div class="l">pick demos recorded in the box: 376 in dataset v2 + 83 in v1 (64.7 k v2 frames)</div></div>
+  <div class="kpi"><div class="n">83.3<small>%</small></div><div class="l">accuracy on 318 never-seen test pictures (8 objects, incl. “other”)</div></div>
+  <div class="kpi"><div class="n">0–0.6<small>%</small></div><div class="l">wrong-bin rate on held-out test (98–100 % of “other” kept out)</div></div>
+  <div class="kpi"><div class="n">0.945</div><div class="l">YOLO26n detector mAP<sub>50</sub> on 318 unseen test images (3.6 ms)</div></div>
+  <div class="kpi"><div class="n">5<small>-fold</small></div><div class="l">GroupCV split by object (35 train + 8 held-out test objects)</div></div>
 </section>
 
 <main>
@@ -179,7 +179,7 @@
       <table>
         <tr><td>Sorting plants</td><td>NIR sensors, air jets, delta robots: fast, but built for a plant</td></tr>
         <tr><td>Detectors</td><td>YOLO family: small and fast, but closed-set. RF-DETR (DINOv2 backbone): 12× larger</td></tr>
-        <tr><td>Open-set vision</td><td>Frozen DINOv2/v3 features + nearest neighbours can say “unlike anything known”. Softmax cannot: 44 % of unknowns still pass at confidence ≥ 0.9 [1]</td></tr>
+        <tr><td>Open-set vision</td><td>Frozen DINOv2/v3 features + a linear probe with confidence reject can say “not sure”. Uncalibrated softmax cannot: 44 % of unknowns still pass at confidence ≥ 0.9 [1]</td></tr>
         <tr><td>Robot learning</td><td>ACT and Diffusion Policy learn from 50–100 demos (SO-101: 9/10 vs 8/10). VLAs (SmolVLA, π0) are too big for us; all stay under 13 % on unseen tasks [2]</td></tr>
       </table>
       <div class="callout small"><b>Trend:</b> frozen foundation-model features + a small task-specific head.</div>
@@ -211,7 +211,7 @@
         <g class="m"><rect x="0" y="22" width="170" height="62" rx="10"/><text class="t" x="85" y="48">tray changed?</text><text class="t" x="85" y="70">background diff</text></g>
         <g class="m"><rect x="200" y="22" width="150" height="62" rx="10"/><text class="t" x="275" y="48">item still</text><text class="t" x="275" y="70">for 0.5 s</text></g>
         <g class="d"><rect x="380" y="22" width="170" height="62" rx="10"/><text class="t" x="465" y="48">YOLO26n</text><text class="t" x="465" y="70">finds the item</text></g>
-        <g class="d"><rect x="580" y="22" width="190" height="62" rx="10"/><text class="t" x="675" y="48">DINOv3 ViT-B k-NN</text><text class="t" x="675" y="70">what material?</text></g>
+        <g class="d"><rect x="580" y="22" width="190" height="62" rx="10"/><text class="t" x="675" y="48">DINOv3 Linear Probe</text><text class="t" x="675" y="70">what material?</text></g>
         <path class="ar" d="M170,53 H197"/><path class="ar" d="M350,53 H377"/><path class="ar" d="M550,53 H577"/>
         <path class="ar" d="M675,84 V108 H85 V137"/>
         <text class="lbl" x="250" y="102" fill="#2F7A4D">metal or plastic ↓</text>
@@ -243,29 +243,29 @@
         <tr><th>Choice</th><th>Why, and what we dropped</th></tr>
         <tr><td>Learn only hover → lifted</td><td>the grasp is 17 % of a demo (3.1 s); a script does the other 83 % perfectly. Before: one ACT per material for the whole 20 s</td></tr>
         <tr><td>Closed box</td><td>models only work in the scene they were recorded in: own light, fixed cameras</td></tr>
-        <tr><td>One-class YOLO26n</td><td>as accurate as the transformer RT-DETR-L (CV mAP<sub>50</sub> 0.987 vs 0.980) at 6 vs 48 ms a frame, 13× fewer parameters; also finds unlabelled items</td></tr>
-        <tr><td>DINOv3 + k-NN</td><td>open set: no “other” class to train, a new item is just new crops. Lowest wrong-bin rate in CV (2.9 %), and the only classifier that needs no extra photos. Fine-tuned ViT-B has the best CV accuracy (92.7 %), but only with 2 k Kaggle photos</td></tr>
-        <tr><td>ACT + frozen DINOv3</td><td>pretrained features for new items and light; 1.5 s chunks. Dropped: SmolVLA (failed pilot)</td></tr>
+        <tr><td>One-class YOLO26n</td><td>beats transformer RT-DETR-L on both CV and test (mAP<sub>50</sub> 0.982 vs 0.974 CV; 0.945 vs 0.943 test) at 3.6 vs 43.9 ms, 13× fewer parameters</td></tr>
+        <tr><td>DINOv3 + Linear Probe</td><td>frozen ViT-B CLS + L2 linear probe (pure NumPy, <code>crop_pad=0.05</code>, refits in &lt;2 s). Lifts CV 72 → 87 %, cuts wrong-bin 5× vs k-NN, and beats fine-tuned ViT-B on held-out test without Kaggle photos</td></tr>
+        <tr><td>ACT + frozen DINOv3</td><td>pretrained features + item offset; smooth single-pass temporal ensembling. Dropped: SmolVLA (failed pilot) &amp; Diffusion Policy (jerky on arm: 100 DDPM steps, no ensembling, worse grasp)</td></tr>
         <tr><td>Doubt → mixed bin</td><td>a wrong item spoils a bin; a can in the mixed bin loses only one item</td></tr>
       </table>
-      <div class="bars" style="width:62%">
-        <div class="sub">Which DINO features: right bin, held-out items</div>
-        <div class="tiny muted" style="margin-top:-1mm">gallery check on dataset v1: each of 24 items held out in turn, 85 crops</div>
-        <div class="bar"><span class="lbl">ViT-S class token</span><span class="track"><span class="fill" style="display:block;width:45%"></span></span><span class="v">45 %</span></div>
-        <div class="bar"><span class="lbl">+ augmentation</span><span class="track"><span class="fill" style="display:block;width:51%"></span></span><span class="v">51 %</span></div>
-        <div class="bar"><span class="lbl">ViT-L + augm.</span><span class="track"><span class="fill" style="display:block;width:66%"></span></span><span class="v">66 %</span></div>
-        <div class="bar best"><span class="lbl">ViT-B patch mean</span><span class="track"><span class="fill" style="display:block;width:79%"></span></span><span class="v">79 %</span></div>
+      <div class="bars" style="width:76%">
+        <div class="sub">DINOv3 classifier evolution (5-fold CV, 463 crops / 35 objects)</div>
+        <div class="tiny muted" style="margin-top:-1mm">same frozen ViT-B backbone, own box data only · accuracy (wrong bin)</div>
+        <div class="bar"><span class="lbl">k-NN (patch mean)</span><span class="track"><span class="fill" style="display:block;width:71.9%"></span></span><span class="v">72 % (5.4%)</span></div>
+        <div class="bar"><span class="lbl">k-NN (tight pad)</span><span class="track"><span class="fill" style="display:block;width:77.5%"></span></span><span class="v">78 % (9.1%)</span></div>
+        <div class="bar best"><span class="lbl">CLS + Linear Probe</span><span class="track"><span class="fill" style="display:block;width:86.8%"></span></span><span class="v">87 % (1.1%)</span></div>
       </div>
     </div>
     <div class="card">
       <h2><span class="no">5</span>Results<span class="crit">in the box</span></h2>
       <div class="bars">
-        <div class="sub">Never-seen items in the box: right bin</div>
-        <div class="tiny muted" style="margin-top:-1mm">167 pictures of 4 held-out items, scored once · top bar: our data only · lower bar: + 2 k Kaggle photos</div>
-        <div class="bar best"><span class="lbl">DINOv3 + k-NN</span><span class="track dual"><span class="fill" style="width:99.4%"></span><span class="fill k" style="width:99.4%"></span></span><span class="v">99 / 99 %</span></div>
-        <div class="bar"><span class="lbl">fine-tuned ViT-B</span><span class="track dual"><span class="fill o" style="width:81.4%"></span><span class="fill k" style="width:96.4%"></span></span><span class="v">81 / 96 %</span></div>
-        <div class="bar"><span class="lbl">YOLO-cls</span><span class="track dual"><span class="fill o" style="width:84.4%"></span><span class="fill k" style="width:86.2%"></span></span><span class="v">84 / 86 %</span></div>
-        <div class="tiny">into the wrong bin, our data only: <b style="color:var(--fern)">DINO 0 %</b> · ViT-B 8.4 % · YOLO-cls 5.4 %</div>
+        <div class="sub">Never-seen items in the box: overall accuracy</div>
+        <div class="tiny muted" style="margin-top:-1mm">318 pictures of 8 held-out items (metal, plastic, other) · top bar: own data · lower bar: + 2.2 k Kaggle</div>
+        <div class="bar best"><span class="lbl">DINOv3 Linear Probe</span><span class="track dual"><span class="fill" style="width:83.3%"></span></span><span class="v">83.3 %</span></div>
+        <div class="bar"><span class="lbl">DINOv3 + k-NN</span><span class="track dual"><span class="fill o" style="width:80.2%"></span><span class="fill k" style="width:79.9%"></span></span><span class="v">80 / 80 %</span></div>
+        <div class="bar"><span class="lbl">fine-tuned ViT-B</span><span class="track dual"><span class="fill o" style="width:70.8%"></span><span class="fill k" style="width:80.8%"></span></span><span class="v">71 / 81 %</span></div>
+        <div class="bar"><span class="lbl">YOLO26n-cls</span><span class="track dual"><span class="fill o" style="width:61.9%"></span><span class="fill k" style="width:71.7%"></span></span><span class="v">62 / 72 %</span></div>
+        <div class="tiny">wrong bin (own data): <b style="color:var(--fern)">Linear Probe 0–0.6 %</b> · k-NN 1.9 % · ViT-B 11.3 % · YOLO-cls 17.3 % · “other” kept out: <b style="color:var(--fern)">98–100 %</b></div>
       </div>
       <div class="two">
         <div>
@@ -274,13 +274,13 @@
         </div>
         <div class="det">
           <div class="h">Detector</div><div class="h">mAP<sub>50</sub> CV · test</div><div class="h">speed · size</div>
-          <div><b>YOLO26n</b></div><div class="win">0.987 · 0.965</div><div class="win">6 ms · 2.5 M</div>
-          <div>RT-DETR-L</div><div>0.980 · 0.977</div><div>48 ms · 32.8 M</div>
+          <div><b>YOLO26n</b></div><div class="win">0.982 · 0.945</div><div class="win">3.6 ms · 2.5 M</div>
+          <div>RT-DETR-L</div><div>0.974 · 0.943</div><div>43.9 ms · 32.8 M</div>
         </div>
       </div>
       <div class="pts small">
-        <div class="pt"><i class="ok"></i><div><b>Dataset v2</b> (2–13 Dec): 263 demos of 6 items from 68 fixed start positions (standing, lying, caps, free); 197 end with the item lifted. Scripted moves sped up: home → hover 2.1 → 1.6 s.</div></div>
-        <div class="pt"><i class="wait"></i><div><b>On the arm:</b> the pilot pick model (32 demos) sorted plastic bottles but missed crushed cans. ACT-DINO and Diffusion Policy are trained on the first 120 v2 demos; per-item trials on the arm are next.</div></div>
+        <div class="pt"><i class="ok"></i><div><b>Dataset v2</b> (2–15 Dec): 376 demos of 12 items from 68 fixed start positions (standing, lying, caps, freestyle); 281 end lifted. 318 held-out test images fully labelled.</div></div>
+        <div class="pt"><i class="ok"></i><div><b>On the arm (ACT vs Diffusion):</b> Diffusion Policy ran jerkily (100 DDPM steps, no ensembling, ResNet from scratch) and grasped worse than ACT-DINO. Deployed: ACT-DINO on all 376 v2 demos (50 k steps); per-item trials are next.</div></div>
       </div>
     </div>
   </div>
@@ -290,14 +290,13 @@
       <h2><span class="no">6</span>Strengths, limits, edge cases<span class="crit">where it breaks</span></h2>
       <div class="limits">
         <div class="pts small">
-          <div class="pt"><i class="ok"></i><div>Never guesses: doubt, a rolling item or 3 failed grasps send the item to the mixed bin</div></div>
-          <div class="pt"><i class="ok"></i><div>A new item needs only new crops in the gallery, no retraining</div></div>
-          <div class="pt"><i class="risk"></i><div><b>Unusual shapes are rejected:</b> crushed can 3/4, loose bottle handle 4/4 went to mixed</div></div>
-          <div class="pt"><i class="risk"></i><div><b>A foil blister looks like metal:</b> 1 of its 7 crops went to the metal bin</div></div>
-          <div class="pt"><i class="risk"></i><div>Clear plastic on the light tray barely changes the image, so YOLO also wakes the robot</div></div>
-          <div class="pt"><i class="risk"></i><div>Moving a camera or the box means recording the data again</div></div>
-          <div class="pt"><i class="risk"></i><div>Few items: v2 has 6 training items and one metal can design; the folds vary a lot</div></div>
-          <div class="pt"><i class="risk"></i><div><b>An unknown item can look like plastic:</b> while recording, a new spiral hair tie (“other”) was called plastic 35 of 47 times. The test set has no “other” item yet; in CV 81 % of them were kept out</div></div>
+          <div class="pt"><i class="ok"></i><div>Never guesses: doubt (&lt;0.60 conf), a rolling item or 3 failed grasps drop to the mixed bin</div></div>
+          <div class="pt"><i class="ok"></i><div>Adding a new item needs only its crops + a &lt;2 s linear-probe refit (no backbone fine-tuning)</div></div>
+          <div class="pt"><i class="ok"></i><div><b>Unseen “other” solved:</b> 98.1–100 % of 104 held-out “other” pictures kept out of recycling bins</div></div>
+          <div class="pt"><i class="risk"></i><div><b>Bare metal ≠ painted cans:</b> unseen steel hex key went to mixed (safe: 0 % into plastic, lower metal recall)</div></div>
+          <div class="pt"><i class="risk"></i><div><b>Deformed shapes &amp; foil blisters:</b> heavily crushed cans and loose handles are sometimes rejected; foil can look like metal</div></div>
+          <div class="pt"><i class="risk"></i><div>Clear plastic on the bright tray barely changes the image, so YOLO also wakes the robot</div></div>
+          <div class="pt"><i class="risk"></i><div>Fixed box geometry (12 v2 items, 35 total across v1+v2): moving a camera means recording again</div></div>
         </div>
         <div><img src="figures/crops_metal_grid.jpg" alt=""><div class="tiny muted" style="margin-top:1.2mm">metal items; the crushed can (top right) is the hard one</div></div>
       </div>
@@ -306,10 +305,10 @@
       <h2><span class="no">7</span>Conclusions<span class="crit">take-aways</span></h2>
       <div class="pts">
         <div class="pt"><i class="ok"></i><div><b>Split the task.</b> Models only see and grasp; scripted moves do the rest. Far fewer demos are needed, and a failure points at one part.</div></div>
-        <div class="pt"><i class="ok"></i><div><b>Open set for free.</b> A frozen DINOv3 with k-NN needs no training: 99.4 % of never-seen cans and bottles went to the right bin with our data alone, where a fine-tuned ViT-B needed 2 k extra photos. Unknown items are its weak spot (81 % kept out in CV). <i style="all:unset;font-style:italic">How</i> features are pooled mattered more than model size.</div></div>
-        <div class="pt"><i class="ok"></i><div><b>Data beats tuning.</b> More tuning gained at most 2 crops; the next gains come from more metal and deformed items.</div></div>
+        <div class="pt"><i class="ok"></i><div><b>Frozen features + linear probe beat fine-tuning.</b> DINOv3 CLS + L2 linear probe reached 83.3 % on 318 never-seen items (0–0.6 % wrong bin, 98–100 % “other” kept out) with our box data alone — beating fine-tuned ViT-B even with +2.2 k Kaggle photos.</div></div>
+        <div class="pt"><i class="ok"></i><div><b>Clean data beats bigger models.</b> Auditing 29 noisy boxes let 2.5 M YOLO26n beat 32.8 M RT-DETR-L on both CV and test at 12× the speed; tight crops + CLS pooling cut wrong-bin 5×.</div></div>
       </div>
-      <div><b style="color:var(--fern)">Next:</b> retrain the pick models on all 263 demos, ACT vs Diffusion Policy per item on the arm, “other” items in the test set, a Jetson instead of a laptop.</div>
+      <div><b style="color:var(--fern)">Next:</b> per-item on-arm benchmark of 376-demo ACT-DINO, more non-can metal &amp; deformed items, Jetson edge deployment.</div>
       <div class="takeaway"><b>Take-away:</b> let models do only what is hard to script, and give them a safe way to say “not sure”.</div>
     </div>
   </div>

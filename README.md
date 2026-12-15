@@ -2,7 +2,7 @@
 
 An SO-101 robot arm in a closed box that takes an item from a tray, decides whether it is **metal**,
 **plastic** or something else, and puts it into the matching bin (or lets the trap doors drop it into a
-mixed bin). Models only say *what an item is* (YOLO boxes + DINOv3 embeddings) and *grasp it* (one pick
+mixed bin). Models only say *what an item is* (YOLO26n boxes + DINOv3 CLS linear probe) and *grasp it* (one pick
 model); every other move is a scripted motion between named poses, driven by a state machine and the ESP32
 doors. Built with [LeRobot](https://github.com/huggingface/lerobot) from
 [`ucu-ai-course/project-template`](https://github.com/ucu-ai-course/project-template).
@@ -142,14 +142,14 @@ scripts/run/run_box_pipeline.sh --recording false --dry-run --display
 
 ### Train and publish
 
-Pick model on a Kaggle T4 (**v1 only**: it bundles `data/pick/episodes`; for v2 train on this machine), then download the result into `outputs/train/`
+Pick model on a Kaggle T4 (`pick_v2` with `--dataset pick_v2 --policy act_dino`, or `pick` v1 by default), then download the result into `outputs/train/`
 
 ```bash
-.venv/bin/python scripts/train/kaggle/launch.py
+.venv/bin/python scripts/train/kaggle/launch.py --dataset pick_v2 --policy act_dino
 ```
 
 ```bash
-.venv/bin/python scripts/train/kaggle/fetch.py
+.venv/bin/python scripts/train/kaggle/fetch.py cleany-pick-v2-act-dino
 ```
 
 Pick model on this machine (50k steps; `exit` + Enter saves and stops, `--resume` continues). `pick_v2` also gives ACT
@@ -225,11 +225,19 @@ scripts/tools/tune_cameras.sh
 ```
 
 > [!note] Status
-> The whole pipeline runs on the arm: on 2026-11-30 the pilot pick model
-> (`setupv3_act_dino_pick_20261130_0210`, 32 episodes) grasped and sorted plastic bottles; it still misses on
-> crushed cans. The pick dataset is being recorded towards the pilot's 60 episodes ([plan](docs/collection-plan.md)). The earlier open-table setup (setup v2, two ACT policies, one per
-> material) is not part of this repository any more; its datasets and models stay on the
-> [Hub](https://huggingface.co/cleany-ai) and in git history.
+> **Dataset v2 & models complete (2026-12-15):** 376 pick episodes (64 650 frames, 12 training items,
+> 281 lifted) + 318 fully labelled held-out test pictures (8 unseen objects including `other`) are synced on
+> the [Hub](https://huggingface.co/cleany-ai). The latest box models are trained and published:
+> **YOLO26n** (`setupv3_yolo_20261215_0700`, test `mAP50 = 0.945` at `3.6 ms`), **DINOv3 ViT-B CLS + L2
+> Linear Probe** (`setupv3_dino_gallery_20261215`, test `83.3%` accuracy, `0.0–0.6%` wrong bin, `98.1–100%`
+> `other` kept out), **ACT-DINO** on all 376 v2 episodes (`setupv3_act_dino_pick_v2_20261215_0706`, 50k steps),
+> and **Diffusion Policy** (`setupv3_diffusion_resized_pick_v2_20261204_2213`, 14k steps).
+> Earlier on 2026-11-30 the full pipeline ran on the arm with the 32-episode pilot (`setupv3_act_dino_pick_20261130_0210`),
+> grasping and sorting plastic bottles. Testing **Diffusion Policy** on the physical SO-101 arm showed jerky
+> chunk-to-chunk motion and noticeably worse grasping than **ACT-DINO** (100 DDPM denoising steps without
+> temporal ensembling, ResNet18 from scratch, no item-box conditioning, and 14k vs 50k steps), confirming
+> **ACT-DINO** as our deployed grasp policy; systematic per-item trials of the new 376-episode ACT-DINO are
+> the final hardware benchmark. The earlier open-table setup (setup v2) remains on the Hub and in git history.
 
 ![lint](https://github.com/dark-neonus/Cleany_AI_Trash_Sorting_Robot/actions/workflows/lint.yml/badge.svg)
 ![license](https://img.shields.io/badge/license-MIT-blue.svg)
@@ -245,12 +253,17 @@ scripts/tools/tune_cameras.sh
 *The item enters at the top, the front camera looks down at the tray, the arm lifts it to a bin, and doors
 under the tray drop what cannot be sorted into a mixed bin.*
 
-## Team
+## Team and contribution statement
 
 | Name | GitHub | Role |
 |---|---|---|
-| Yelyzaveta Bugir | [@lizabugirr](https://github.com/lizabugirr) | YOLO (data, labelling, training, evaluation), ACT training and publishing, sorting pipeline, repository |
-| Nazar Pasichnyk | [@dark-neonus](https://github.com/dark-neonus) | Setup and electronics, cameras, dataset recording tools, ACT training tools, pipeline visualisation |
+| Yelyzaveta Bugir | [@lizabugirr](https://github.com/lizabugirr) | YOLO detector (data audit, relabelling, training, evaluation), DINOv3 Linear Probe classifier upgrade, Kaggle training & Hub publishing (ACT-DINO, Diffusion Policy, YOLO, gallery), model comparison, repository |
+| Nazar Pasichnyk | [@dark-neonus](https://github.com/dark-neonus) | Physical box, electronics (ESP32 doors) and cameras, recorder panel and dataset/Hub sync tooling, scripted motion & state machine, ACT training tools, interactive visualisations (`pipeline.html`, `training_pipeline.html`), poster & slides |
+
+**Contribution statement:**
+- **Yelyzaveta Bugir** owned the vision detection and classification benchmarks and cloud training loop: auditing and fixing 29 training YOLO bounding boxes, labelling all 151 previously unlabelled held-out test pictures (318/318 verified), running and fetching the 5-fold GroupCV + held-out Kaggle comparisons (`YOLO26n` vs `RT-DETR-L`, `YOLO-cls` vs `DINOv3` vs `ViT-B`), designing and implementing the `DINOv3 ViT-B CLS + L2 Linear Probe` upgrade (`dino_classifier.py`, `build_gallery.py`), adding Diffusion Policy training/upload support, and publishing the trained `ACT-DINO`, `Diffusion Policy`, `YOLO26n`, and `gallery.npz` artefacts to Hugging Face.
+- **Nazar Pasichnyk** designed and built the v3 sorting box, lighting, dual-camera mount and ESP32 trap-door electronics; implemented the `pick_v2` recorder panel, start-position protocol, object library, incremental Hub sync, scripted trapezoidal motion and box state machine; set up the Kaggle comparison runner and created the interactive pipeline explorer, A2 poster, and final-defence slide deck.
+- **Joint work:** problem formulation, recording teleoperated pick demonstrations and test photos in the box, error analysis, midterm/final presentations, and code review.
 
 ## Problem and motivation
 
@@ -263,17 +276,20 @@ deciding where it goes and everything else scripted, so that only two models hav
 
 ## Data
 
-Recorded by us on the arm, in the box (no external data in the final models). The **pick dataset**
-(hover pose to item lifted, all materials) is recorded with `scripts/dataset/record_pick.sh` and kept as two
-private Hub repos, laid out the same way locally under `data/pick/`:
+Recorded by us on the arm, in the box (no external data in the deployed models; 2 234 photos from Kaggle
+*Garbage Classification* are used only as a training-side ablation in the classifier comparison). Full data
+card: [data/README.md](data/README.md).
 
 | Repo | Local | Contents |
 |---|---|---|
-| [`cleany-ai/cleany_pick`](https://huggingface.co/datasets/cleany-ai/cleany_pick) (private) | `data/pick/episodes/` | LeRobot episodes: front and wrist camera, normalised joint positions, velocity / current / load / temperature / voltage, the item's DINO embedding and box; task = material. **6 test episodes so far**; the real collection ([plan](docs/collection-plan.md): 23 / 22 / 15 episodes for the pilot, then 90 / 90 / 60 metal / plastic / other) has not started |
-| [`cleany-ai/cleany_pick_items`](https://huggingface.co/datasets/cleany-ai/cleany_pick_items) (private) | `data/pick/items/` | `records.jsonl` (each record's `item_id`), `registry/` (the [object library](objects/README.md) and its train/test split), `crops/` for the DINO gallery, `yolo/` labelled frames |
+| [`cleany-ai/cleany_pick_v2`](https://huggingface.co/datasets/cleany-ai/cleany_pick_v2) (private) | `data/pick_v2/episodes/` | **376 pick episodes** (64 650 frames at 30 fps, 281 lifted; 2–15 Dec 2026) across 12 training items and 68 fixed start positions (+ freestyle): front & wrist cameras, joint positions, motor telemetry, DINO embedding, raw item box and drop centre |
+| [`cleany-ai/cleany_pick_v2_items`](https://huggingface.co/datasets/cleany-ai/cleany_pick_v2_items) (private) | `data/pick_v2/items/` | 376 `records.jsonl` entries (85 metal, 168 plastic, 123 other), object registry snapshot, crops, **407 verified YOLO frames** (29 boxes audited & fixed), start frames |
+| [`cleany-ai/cleany_pick_v2_test`](https://huggingface.co/datasets/cleany-ai/cleany_pick_v2_test) (private) | `data/pick_v2/test_images/` | **318 held-out test pictures** of **8 never-seen objects** (136 metal, 78 plastic, 104 other), all 318 box-labelled (`.txt`) and verified; never used in training |
+| [`cleany-ai/cleany_pick`](https://huggingface.co/datasets/cleany-ai/cleany_pick) & [`cleany_pick_items`](https://huggingface.co/datasets/cleany-ai/cleany_pick_items) (private, frozen v1) | `data/pick/` | Earlier v1 box dataset (Nov 2026): **83 episodes** (20 items, 57 lifted) and **105 YOLO frames** — combined with v2 for 512 total detector frames (463 item + 49 empty) across 35 training objects |
 
-The train/test split is by item design ([objects/](objects/README.md): `train/` is shown in the recorder's object library and must be chosen for every record, `test/` is held out): held-out items are refused by the recorder and checked by `scripts/tools/check_split.sh`.
-What is recorded and what ACT trains on: [docs/pick-dataset.md](docs/pick-dataset.md).
+The train/test split is strictly by item design ([objects/](objects/README.md): **71** objects in `train/`,
+**16** held-out objects in `test/`): held-out items are refused by the recorder for episodes and checked by
+`scripts/tools/check_split.sh`. What is recorded and what ACT trains on: [docs/pick-dataset.md](docs/pick-dataset.md).
 
 ## Approach
 
@@ -282,14 +298,72 @@ What is recorded and what ACT trains on: [docs/pick-dataset.md](docs/pick-datase
 ![The state machine of the box pipeline, split by the model that does the work](assets/box_pipeline_workflow.png)
 
 - **See and decide.** The front camera is compared with a photo of the empty tray; when something
-  changed and sits still, YOLO26n draws a box around every item (its class is ignored) and DINOv3
-  embeds each crop. The material is the class of the nearest crops in a gallery built in the box;
-  an item that is not clearly one of them is `other`. A wrong bin is worse than the mixed bin.
-- **Pick.** One pick model (ACT with a frozen DINO encoder, `act_dino`) grasps the item from the
-  `hover` pose. A grasp check (fingers blocked by the item, arm lifted) decides if it worked.
+  changed and sits still, YOLO26n draws a box around every item (one class `item`; material is ignored)
+  and frozen **DINOv3 ViT-B** extracts the CLS token of each tight crop (`crop_pad=0.05`). An
+  **L2-regularised linear probe** trained on our box crops predicts `metal` / `plastic` / `other` in pure
+  NumPy; any item with top-class probability below `min_confidence` (`0.60`) is routed to `other` (older
+  galleries without probe weights fall back to k-NN). A wrong bin is worse than the mixed bin.
+- **Pick.** One pick model (ACT with a frozen DINO encoder, `act_dino`, or Diffusion Policy for comparison)
+  grasps the item from the `hover` pose using front/wrist images, arm state, and the item's offset to the
+  drop centre. A grasp check (fingers blocked by the item, arm lifted) decides if it worked.
 - **Place.** No model: scripted moves between poses captured by hand (`home`, `hover`, `transit`,
   `metal_bin`, `plastic_bin`) with a trapezoidal speed profile, a slip check while carrying, the
-  ESP32 doors for `other` items, and a red emergency stop that releases the torque.
+  ESP32 doors for `other` items (and after 3 failed grasps), and a red emergency stop that releases torque.
+
+## Results
+
+All vision benchmarks use **5-fold `StratifiedGroupKFold` by object** (an object never appears in both train
+and validation folds; fixed seed 0; last-epoch weights) and a **318-image held-out test set of 8 never-seen
+objects** (136 metal, 78 plastic, 104 other). Interactive report: [docs/training_pipeline.html](docs/training_pipeline.html),
+raw numbers: `outputs/compare/results.json`.
+
+### Item detector (1 class: `item`, 512 train frames + 318 held-out test images)
+
+| Model | 5-fold CV mAP50 | Test mAP50 | Test Precision / Recall | Latency (T4) | Params |
+|---|---|---|---|---|---|
+| **YOLO26n** (deployed) | **0.982 ± 0.013** | **0.945** | 0.955 / 0.940 | **3.6 ms** | **2.5 M** |
+| RT-DETR-L | 0.974 ± 0.017 | 0.943 | 0.964 / 0.947 | 43.9 ms | 32.8 M |
+
+YOLO26n matches or beats RT-DETR-L on both CV and held-out test while running **12× faster** with **13× fewer
+parameters**, leaving GPU memory free for the grasp policy on a 4 GB laptop GPU.
+
+### Material classifier (463 train crops / 35 objects in 5-fold CV; 318 held-out test images / 8 objects)
+
+Our key safety metric is **wrong bin** (putting metal into plastic, plastic into metal, or `other` into a
+recycling bin) alongside **other kept out** (routing non-recyclables to the mixed bin).
+
+| Model | Data | CV Acc | CV Wrong bin | Test Acc | Test Sorted right | Test Wrong bin | Test `other` kept out |
+|---|---|---|---|---|---|---|---|
+| **DINOv3 ViT-B CLS + Linear Probe** (`C=3.0`, `p≥0.55`) | own only | **86.8%** | **1.1%** | **83.3%** | **76.2%** | **0.6%** | **98.1%** |
+| **DINOv3 ViT-B CLS + Linear Probe** (conservative `p≥0.65`) | own only | 82.7% | **0.6%** | 82.4% | 73.8% | **0.0%** | **100.0%** |
+| DINOv3 ViT-B + k-NN (previous baseline) | own only | 71.9% | 5.4% | 80.2% | 72.4% | 1.9% | 96.2% |
+| Fine-tuned ViT-B | own only | 82.9% | 12.1% | 70.8% | 65.9% | 11.3% | 80.8% |
+| Fine-tuned ViT-B | + 2.2k Kaggle | 92.4% | 3.0% | 80.8% | 82.7% | 9.1% | 76.9% |
+| YOLO26n-cls | own only | 74.9% | 18.4% | 61.9% | 59.8% | 17.3% | 66.3% |
+| YOLO26n-cls | + 2.2k Kaggle | 66.7% | 21.8% | 71.7% | 72.4% | 15.7% | 70.2% |
+
+In leave-one-object-out evaluation across 33 object groups (463 crops), the deployed probe
+(`min_confidence=0.60`, `crop_pad=0.05`) achieves **72.4% sorted right, 0.0% wrong bin, and 144/155 (92.9%)
+`other` kept out**. The main held-out recall gap is a bare steel hex key (`m-hex-key-m10`), which differs
+visually from painted drink cans in training and is safely sent to `other` rather than plastic.
+
+### Published models (`cleany-ai` on Hugging Face) and on-arm status
+
+| Role | Hub repo | Training summary |
+|---|---|---|
+| Item detector | [`cleany-ai/setupv3_yolo_20261215_0700`](https://huggingface.co/cleany-ai/setupv3_yolo_20261215_0700) | YOLO26n, 512 clean frames (`pick` + `pick_v2`), 60 epochs |
+| Material classifier | [`cleany-ai/setupv3_dino_gallery_20261215`](https://huggingface.co/cleany-ai/setupv3_dino_gallery_20261215) | DINOv3 ViT-B CLS gallery (463 crops) + L2 Linear Probe (`C=3.0`) |
+| Grasp policy (primary) | [`cleany-ai/setupv3_act_dino_pick_v2_20261215_0706`](https://huggingface.co/cleany-ai/setupv3_act_dino_pick_v2_20261215_0706) | ACT + frozen DINOv3, 376 v2 episodes, 50 000 steps (Kaggle T4) |
+| Grasp policy (comparison) | [`cleany-ai/setupv3_diffusion_resized_pick_v2_20261204_2213`](https://huggingface.co/cleany-ai/setupv3_diffusion_resized_pick_v2_20261204_2213) | Diffusion Policy (`diffusion_resized`), `pick_v2`, 14 000 steps |
+
+**On-arm findings:** open-table midterm ACT achieved 9/10 (plastic) and 8/10 (metal); the v1 box pilot
+(32 episodes) ran the full pipeline on the arm and sorted plastic bottles (missing crushed cans). On the
+physical v3 arm, **Diffusion Policy (`diffusion_resized`) moved jerkily and grasped noticeably worse than
+ACT-DINO**: 100 sequential DDPM denoising steps per 32-action chunk without temporal ensembling cause visible
+pauses and jumps on a 4 GB laptop GPU, compounded by training ResNet18 from scratch without item-position
+conditioning and stopping at 14k steps. **ACT-DINO** (single-pass transformer with temporal ensembling,
+frozen DINOv3, and `item_box` offset, 50k steps on 376 episodes) is therefore our chosen pick policy;
+systematic per-item trials of the 376-episode weights are the final hardware test.
 
 ## Quick start
 
@@ -341,7 +415,7 @@ Everything is in [Commands](#commands) below.
 ├── config/               # default.yaml (models, datasets), box_pipeline.yaml (trigger, classifier, motion, doors),
 │                         #   pick_recording.yaml (recorder), poses.yaml (captured poses), item_labels.yaml
 ├── tests/                # pytest: state machine, recorder, classifier, poses, motion, config
-├── data/                 # datasets NOT committed; data/pick/{episodes,items,sheets}: the pick dataset; data/archive/: older setups
+├── data/                 # datasets NOT committed; data/pick_v2/{episodes,items,test_images} & data/pick/; data/README.md IS committed
 ├── models/               # weights NOT committed; models/README.md (Hub instructions) IS
 ├── objects/              # the object library: train/<id>/ and test/<id>/ (picture + item.yaml), objects/README.md
 ├── docs/                 # guides, CONTRIBUTING.md, proposal/, poster/, slides/
@@ -360,13 +434,31 @@ Generated and git-ignored: `outputs/` (training runs), `recordings/` (runs on th
   `latest`; to reproduce a run, write the repo ids it printed into the configs.
 - **Versions**: Python 3.12; `requirements.txt` pins the packages (LeRobot 0.6.1, PyTorch 2.11 + CUDA 12.8,
   Ultralytics 8.4.178, transformers for DINO).
-- **Seeds**: LeRobot ACT training uses seed 1000 (recorded in each model's `train_config.json`); YOLO trains
-  with Ultralytics' default seed 0 in deterministic mode.
-- **Hardware tested on**: Ubuntu 26.04, NVIDIA RTX 2050 (4 GB); the DINO pick model trains at about 0.8 s per
-  step there.
+- **Seeds**: LeRobot ACT and Diffusion training use seed 1000 (recorded in each model's `train_config.json`);
+  YOLO and the 5-fold Kaggle comparison (`scripts/train/kaggle/launch_compare.py`) use fixed seed 0 in
+  deterministic mode; the DINOv3 linear probe (`fit_probe`) solves a strictly convex L2-regularised objective
+  with deterministic L-BFGS.
+- **Offline verification**: `.venv/bin/python -m pytest -q` runs 65+ unit tests covering the state machine,
+  classifier (both linear probe and k-NN), recorder, poses, motion, config, and dataset sync without hardware.
+- **Hardware tested on**: Ubuntu 26.04, NVIDIA RTX 2050 (4 GB) for local inference/recording; Kaggle T4 GPU
+  (16 GB) for `ACT-DINO`, `Diffusion Policy`, and 5-fold detector/classifier comparisons.
 - **What cannot be re-run from git alone**: anything on the arm. It depends on the physical setup (box, camera
   positions, lighting, calibration, captured poses), which is why every model name carries the setup name
   (`setupv3_…`).
+
+## AI usage
+
+In line with the course policy and [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md):
+
+- **Tools used:** Claude Code and Antigravity (Gemini) coding assistants were used during development.
+- **What was AI-assisted:** scaffolding and refactoring utility scripts (Kaggle launch/fetch helpers, dataset
+  sync, gallery/probe evaluation scripts, YOLO box-audit grid generator), writing unit tests, debugging
+  dependency/environment issues, and drafting documentation and HTML visualisations/slides.
+- **What remained human-owned:** problem formulation, mechanical/electrical build of the v3 sorting box,
+  recording all 459 teleoperated demonstrations and 318 held-out test pictures, manual visual audit and
+  verification of YOLO bounding boxes, experimental protocol and object-level split discipline, model/metric
+  selection, error analysis, and line-by-line review of all code before committing. All team members can
+  explain every architectural decision and component in the repository.
 
 ## Commands
 
@@ -422,7 +514,7 @@ data or models: `python scripts/tools/build_pipeline_page.py` (it runs the cache
 ### Run the box pipeline
 
 ```bash
-scripts/tools/build_gallery.sh --crops data/pick_v2/items/crops   # DINO gallery from the recorded crops; prints how far to set max_distance
+scripts/tools/build_gallery.sh --yolo-frames data/pick/items/yolo --yolo-frames data/pick_v2/items/yolo --augment 0  # DINO gallery + linear probe; prints held-out eval per min_confidence
 scripts/run/run_box_pipeline.sh --recording false --dry-run --display             # simulated arm and door
 scripts/run/run_box_pipeline.sh --recording true --display                        # on the arm, scripted grasp (needs the tray_low pose)
 GRASP_MODEL=cleany-ai/<pick model> scripts/run/run_box_pipeline.sh --recording true --grasp policy --display
@@ -453,10 +545,13 @@ works well; `scripts/dataset/view.sh` shows an episode with its videos.
 
 ## YOLO detector
 
-YOLO draws a box around every item on the tray in the front-camera image; the box pipeline uses the boxes only
-(DINO decides the material). The current weights (`cleany-ai/setupv2_yolo_20261020_2008`) were trained on the old
-setup and are to be retrained on the box's own frames (`data/pick_v2/items/yolo`, `DATASET=pick_v2 scripts/yolo/train.sh`). Using it, retraining it and labelling
-new frames: [docs/yolo.md](docs/yolo.md).
+YOLO26n draws a box around every item on the tray in the front-camera image; the box pipeline uses the boxes
+only (DINOv3 decides the material). The deployed weights
+([`cleany-ai/setupv3_yolo_20261215_0700`](https://huggingface.co/cleany-ai/setupv3_yolo_20261215_0700),
+loaded automatically via `yolo: latest`) were trained for 60 epochs on 512 clean box frames
+(`data/pick/items/yolo` + `data/pick_v2/items/yolo`, 463 item + 49 empty frames) and achieve `mAP50 = 0.982`
+(5-fold CV) and `0.945` on 318 held-out test pictures at `3.6 ms`. Using it, retraining it, and labelling new
+frames: [docs/yolo.md](docs/yolo.md).
 
 ## Training the pick model
 
