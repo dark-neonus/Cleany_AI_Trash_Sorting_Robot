@@ -14,3 +14,4 @@ build/audio/*
 !build/audio/vo/
 !build/export/
 build/export/previews/
+build/export/explainer_nomusic.mp4
