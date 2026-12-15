@@ -225,28 +225,27 @@ scripts/tools/tune_cameras.sh
 ```
 
 > [!note] Status
-> **Dataset v2 & models complete (2026-12-15):** 376 pick episodes (64 650 frames, 12 training items,
-> 281 lifted) + 318 fully labelled held-out test pictures (8 unseen objects including `other`) are synced on
-> the [Hub](https://huggingface.co/cleany-ai). The latest box models are trained and published:
+> **Full system complete & evaluated on hardware (2026-12-15):** 376 pick episodes (64 650 frames, 12 training
+> items, 281 lifted) + 318 fully labelled held-out test pictures (8 unseen objects including `other`) are synced
+> on the [Hub](https://huggingface.co/cleany-ai). The latest models are trained and published:
 > **YOLO26n** (`setupv3_yolo_20261215_0700`, test `mAP50 = 0.945` at `3.6 ms`), **DINOv3 ViT-B CLS + L2
 > Linear Probe** (`setupv3_dino_gallery_20261215`, test `83.3%` accuracy, `0.0–0.6%` wrong bin, `98.1–100%`
 > `other` kept out), **ACT-DINO** on all 376 v2 episodes (`setupv3_act_dino_pick_v2_20261215_0706`, 50k steps),
 > and **Diffusion Policy** (`setupv3_diffusion_resized_pick_v2_20261204_2213`, 14k steps).
-> Earlier on 2026-11-30 the full pipeline ran on the arm with the 32-episode pilot (`setupv3_act_dino_pick_20261130_0210`),
-> grasping and sorting plastic bottles. Testing **Diffusion Policy** on the physical SO-101 arm showed jerky
-> chunk-to-chunk motion and noticeably worse grasping than **ACT-DINO** (100 DDPM denoising steps without
-> temporal ensembling, ResNet18 from scratch, no item-box conditioning, and 14k vs 50k steps), confirming
-> **ACT-DINO** as our deployed grasp policy; systematic per-item trials of the new 376-episode ACT-DINO are
-> the final hardware benchmark. The earlier open-table setup (setup v2) remains on the Hub and in git history.
+> On the physical SO-101 arm, **ACT-DINO** beat **Diffusion Policy** (which moved jerkily due to 100 DDPM steps
+> per chunk without temporal ensembling, ResNet18 from scratch, no item-box conditioning, and 14k steps). Across
+> **5 live runs (57 items/scenes, 64 ACT cycles)**, the full pipeline achieved **98% safe decisions (56/57)**,
+> **9/10 (90%)** end-to-end on the clean baseline run (6/6 grasps, 0 wrong bin), and **61% (35/57)** end-to-end
+> overall including multi-item stress tests ([full report](run_reports/analysis_2026-12-15_act_runs/analysis.md)).
+> The earlier open-table setup (setup v2) remains on the Hub and in git history.
 
 ![lint](https://github.com/dark-neonus/Cleany_AI_Trash_Sorting_Robot/actions/workflows/lint.yml/badge.svg)
 ![license](https://img.shields.io/badge/license-MIT-blue.svg)
 
 ## Demo
 
-> [!note]
-> The demo GIF of the full pipeline on the arm is not recorded yet: see
-> [docs/recording-a-demo.md](docs/recording-a-demo.md). Until then, the setup:
+- **Promo video (first cut, live runs + 3D box renders):** [docs/videos/build/export/promo_nomusic.mp4](docs/videos/build/export/promo_nomusic.mp4) (scripts, Remotion project & narration: [docs/videos/README.md](docs/videos/README.md))
+- **Live on-arm stills:** [grasping a can](docs/videos/stills/run1_grasp_can.jpg) · [carrying to the metal bin](docs/videos/stills/run1_carry_can.jpg) · [trap doors dropping an `other` item](docs/videos/stills/run1_doors_drop_ball.jpg) · [full 5-run frame sheets](run_reports/analysis_2026-12-15_act_runs/analysis.md)
 
 ![The v3 box: top camera and light, trash entry and tray with the drop-down mechanism, metal and plastic bins, follower arm with its wrist camera](assets/setup_v3_workspace_labeled.png)
 
@@ -262,7 +261,7 @@ under the tray drop what cannot be sorted into a mixed bin.*
 
 **Contribution statement:**
 - **Yelyzaveta Bugir** owned the vision detection and classification benchmarks and cloud training loop: auditing and fixing 29 training YOLO bounding boxes, labelling all 151 previously unlabelled held-out test pictures (318/318 verified), running and fetching the 5-fold GroupCV + held-out Kaggle comparisons (`YOLO26n` vs `RT-DETR-L`, `YOLO-cls` vs `DINOv3` vs `ViT-B`), designing and implementing the `DINOv3 ViT-B CLS + L2 Linear Probe` upgrade (`dino_classifier.py`, `build_gallery.py`), adding Diffusion Policy training/upload support, and publishing the trained `ACT-DINO`, `Diffusion Policy`, `YOLO26n`, and `gallery.npz` artefacts to Hugging Face.
-- **Nazar Pasichnyk** designed and built the v3 sorting box, lighting, dual-camera mount and ESP32 trap-door electronics; implemented the `pick_v2` recorder panel, start-position protocol, object library, incremental Hub sync, scripted trapezoidal motion and box state machine; set up the Kaggle comparison runner and created the interactive pipeline explorer, A2 poster, and final-defence slide deck.
+- **Nazar Pasichnyk** designed and built the v3 sorting box, lighting, dual-camera mount and ESP32 trap-door electronics; implemented the `pick_v2` recorder panel, start-position protocol, object library, incremental Hub sync, scripted trapezoidal motion and box state machine; set up the Kaggle comparison runner, carried out and documented the 5-run live hardware evaluation (`run_reports/`), and created the interactive pipeline explorer, A2 poster, final-defence slides, and Remotion promo/explainer video project (`docs/videos/`).
 - **Joint work:** problem formulation, recording teleoperated pick demonstrations and test photos in the box, error analysis, midterm/final presentations, and code review.
 
 ## Problem and motivation
@@ -315,7 +314,8 @@ The train/test split is strictly by item design ([objects/](objects/README.md): 
 All vision benchmarks use **5-fold `StratifiedGroupKFold` by object** (an object never appears in both train
 and validation folds; fixed seed 0; last-epoch weights) and a **318-image held-out test set of 8 never-seen
 objects** (136 metal, 78 plastic, 104 other). Interactive report: [docs/training_pipeline.html](docs/training_pipeline.html),
-raw numbers: `outputs/compare/results.json`.
+summary sheet: [outputs/results/results_overview.png](outputs/results/results_overview.png), raw numbers:
+`outputs/compare/results.json`.
 
 ### Item detector (1 class: `item`, 512 train frames + 318 held-out test images)
 
@@ -356,14 +356,26 @@ visually from painted drink cans in training and is safely sent to `other` rathe
 | Grasp policy (primary) | [`cleany-ai/setupv3_act_dino_pick_v2_20261215_0706`](https://huggingface.co/cleany-ai/setupv3_act_dino_pick_v2_20261215_0706) | ACT + frozen DINOv3, 376 v2 episodes, 50 000 steps (Kaggle T4) |
 | Grasp policy (comparison) | [`cleany-ai/setupv3_diffusion_resized_pick_v2_20261204_2213`](https://huggingface.co/cleany-ai/setupv3_diffusion_resized_pick_v2_20261204_2213) | Diffusion Policy (`diffusion_resized`), `pick_v2`, 14 000 steps |
 
-**On-arm findings:** open-table midterm ACT achieved 9/10 (plastic) and 8/10 (metal); the v1 box pilot
-(32 episodes) ran the full pipeline on the arm and sorted plastic bottles (missing crushed cans). On the
-physical v3 arm, **Diffusion Policy (`diffusion_resized`) moved jerkily and grasped noticeably worse than
-ACT-DINO**: 100 sequential DDPM denoising steps per 32-action chunk without temporal ensembling cause visible
-pauses and jumps on a 4 GB laptop GPU, compounded by training ResNet18 from scratch without item-position
-conditioning and stopping at 14k steps. **ACT-DINO** (single-pass transformer with temporal ensembling,
-frozen DINOv3, and `item_box` offset, 50k steps on 376 episodes) is therefore our chosen pick policy;
-systematic per-item trials of the 376-episode weights are the final hardware test.
+### Live on-arm evaluation (2026-12-15, 5 runs, 57 items/scenes, 64 ACT cycles)
+
+Full frame-by-frame review, per-item S/F tables, and failure analysis:
+[run_reports/analysis_2026-12-15_act_runs/analysis.md](run_reports/analysis_2026-12-15_act_runs/analysis.md).
+
+| Metric | Result | Rate | Notes |
+|---|---|---|---|
+| **Classification right** | 47 / 57 | **82%** | 15/15 (100%) on seen objects; 32/42 (76%) on unseen |
+| **Classification right or safe** (`→ mixed`) | 56 / 57 | **98%** | Only 1 wrong class (never reached a bin) |
+| **Clean baseline run (Run 1)** | 9 / 10 right bin | **90%** | 6/6 (100%) ACT grasps, 0 wrong bin |
+| **Single item end-to-end right bin** | 30 / 40 | **75%** | Single-item non-cap grasp success: **19/27 (70%)** |
+| **All 5 runs end-to-end right bin** | 35 / 57 | **61%** | 19/57 (33%) safe miss → mixed; 2 multi-item scenes (4%) wrong bin (sock carried with can) |
+| **ACT grasps by scene difficulty** | 27 / 64 | **42%** | One item (non-cap): **18/19 (95%)** · two apart: 6/9 · pile/stacked: 3/14 · bottle caps: 0/16 |
+
+**ACT-DINO vs Diffusion Policy on the physical arm:** on the v3 arm, **Diffusion Policy (`diffusion_resized`)**
+moved jerkily and grasped noticeably worse than **ACT-DINO** — 100 sequential DDPM denoising steps per 32-action
+chunk without temporal ensembling cause visible pauses and jumps on a 4 GB laptop GPU, compounded by training
+ResNet18 from scratch without item-position conditioning and stopping at 14k steps. **ACT-DINO** (single-pass
+transformer with temporal ensembling, frozen DINOv3, and `item_box` offset, 50k steps on 376 episodes) is
+therefore our deployed pick policy. Earlier open-table midterm ACT achieved 9/10 (plastic) and 8/10 (metal).
 
 ## Quick start
 
@@ -404,6 +416,8 @@ Everything is in [Commands](#commands) below.
 | [docs/motion.md](docs/motion.md) | Scripted arm moves: acceleration ramps, approach paths, what was measured |
 | [docs/yolo.md](docs/yolo.md) | Using and retraining the detector, labelling new frames |
 | [docs/cloud-storage.md](docs/cloud-storage.md) | Hugging Face Hub setup, dataset sync, team rules |
+| [run_reports/analysis_2026-12-15_act_runs/analysis.md](run_reports/analysis_2026-12-15_act_runs/analysis.md) | 5-run live on-arm ACT evaluation (57 items, 64 cycles, S/F tables, failure sheets) |
+| [docs/videos/README.md](docs/videos/README.md) | Promo and explainer video scripts, Remotion motion project, 3D renders |
 | [electronics/ELECTRONICS.md](electronics/ELECTRONICS.md) | Hardware and power supply |
 
 ## Repository structure
@@ -418,7 +432,9 @@ Everything is in [Commands](#commands) below.
 ├── data/                 # datasets NOT committed; data/pick_v2/{episodes,items,test_images} & data/pick/; data/README.md IS committed
 ├── models/               # weights NOT committed; models/README.md (Hub instructions) IS
 ├── objects/              # the object library: train/<id>/ and test/<id>/ (picture + item.yaml), objects/README.md
-├── docs/                 # guides, CONTRIBUTING.md, proposal/, poster/, slides/
+├── docs/                 # guides, CONTRIBUTING.md, proposal/, poster/, slides/, videos/
+├── run_reports/          # live on-arm run evaluations (analysis_2026-12-15_act_runs/)
+├── outputs/results/      # committed evaluation summary sheets & per-object YOLO result plots
 ├── calibration/          # arm calibration, shared by everyone using the same arms
 ├── electronics/          # wiring and power
 ├── assets/               # photos of the setup
