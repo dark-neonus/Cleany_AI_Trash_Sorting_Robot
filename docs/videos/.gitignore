@@ -1,1 +1,16 @@
-build/
+# Everything under build/ is regenerable or bulky; track only the sources and the current results.
+!build/
+build/*
+!build/motion/
+build/motion/node_modules/
+build/motion/public/clips_src
+build/motion/public/renders
+build/motion/public/vo
+!build/renders/
+build/renders/test/
+build/renders/solidcraft/*.sc
+!build/audio/
+build/audio/*
+!build/audio/vo/
+!build/export/
+build/export/previews/

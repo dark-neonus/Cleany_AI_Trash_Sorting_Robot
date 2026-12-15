@@ -1,0 +1,982 @@
+{
+ "c0a": {
+  "dur": 11.075,
+  "subs": [
+   {
+    "text": "This is Cleany.",
+    "start": 0.0,
+    "end": 0.99
+   },
+   {
+    "text": "You put a piece of trash into",
+    "start": 0.99,
+    "end": 2.83
+   },
+   {
+    "text": "the box, and a robot arm decides",
+    "start": 2.83,
+    "end": 4.87
+   },
+   {
+    "text": "what it is and where it goes:",
+    "start": 4.87,
+    "end": 6.71
+   },
+   {
+    "text": "metal, plastic, or, if it isn't sure,",
+    "start": 6.71,
+    "end": 9.06
+   },
+   {
+    "text": "the mixed bin.",
+    "start": 9.06,
+    "end": 9.98
+   }
+  ]
+ },
+ "c0b": {
+  "dur": 5.075,
+  "subs": [
+   {
+    "text": "In this video:",
+    "start": 0.0,
+    "end": 0.79
+   },
+   {
+    "text": "how we built it, what didn't work,",
+    "start": 0.79,
+    "end": 2.64
+   },
+   {
+    "text": "and how well it does today.",
+    "start": 2.64,
+    "end": 4.12
+   }
+  ]
+ },
+ "c1a": {
+  "dur": 12.175,
+  "subs": [
+   {
+    "text": "Recyclables thrown into a mixed bin are",
+    "start": 0.0,
+    "end": 2.64
+   },
+   {
+    "text": "lost. Sorting plants use infrared sensors and",
+    "start": 2.64,
+    "end": 5.68
+   },
+   {
+    "text": "air jets, but they're built for a",
+    "start": 5.68,
+    "end": 7.93
+   },
+   {
+    "text": "plant, not for an office, a dorm,",
+    "start": 7.93,
+    "end": 10.17
+   },
+   {
+    "text": "or a kitchen.",
+    "start": 10.17,
+    "end": 11.1
+   }
+  ]
+ },
+ "c1b": {
+  "dur": 14.175,
+  "subs": [
+   {
+    "text": "So we built a small sorter, around",
+    "start": 0.0,
+    "end": 2.38
+   },
+   {
+    "text": "one rule. A wrong item can spoil",
+    "start": 2.38,
+    "end": 4.62
+   },
+   {
+    "text": "a whole recycling bin, but a can",
+    "start": 4.62,
+    "end": 6.86
+   },
+   {
+    "text": "in the mixed bin only loses one",
+    "start": 6.86,
+    "end": 9.03
+   },
+   {
+    "text": "item. So the robot is always allowed",
+    "start": 9.03,
+    "end": 11.55
+   },
+   {
+    "text": "to say: I'm not sure.",
+    "start": 11.55,
+    "end": 13.04
+   }
+  ]
+ },
+ "c2a": {
+  "dur": 4.725,
+  "subs": [
+   {
+    "text": "Everything happens inside a closed box that",
+    "start": 0.0,
+    "end": 2.48
+   },
+   {
+    "text": "we designed and built.",
+    "start": 2.48,
+    "end": 3.78
+   }
+  ]
+ },
+ "c2b": {
+  "dur": 19.325,
+  "subs": [
+   {
+    "text": "Inside is an SO-101 arm, an open-source",
+    "start": 0.0,
+    "end": 2.69
+   },
+   {
+    "text": "arm made of 3D-printed parts and small",
+    "start": 2.69,
+    "end": 5.31
+   },
+   {
+    "text": "servos. A camera on the roof looks",
+    "start": 5.31,
+    "end": 7.67
+   },
+   {
+    "text": "down at the tray, a second one",
+    "start": 7.67,
+    "end": 9.75
+   },
+   {
+    "text": "rides on the gripper, and an LED",
+    "start": 9.75,
+    "end": 11.97
+   },
+   {
+    "text": "strip keeps the light the same every",
+    "start": 11.97,
+    "end": 14.46
+   },
+   {
+    "text": "time. On the sides are the metal",
+    "start": 14.46,
+    "end": 16.68
+   },
+   {
+    "text": "and the plastic bins.",
+    "start": 16.68,
+    "end": 18.16
+   }
+  ]
+ },
+ "c2c": {
+  "dur": 14.175,
+  "subs": [
+   {
+    "text": "The tray itself is a pair of",
+    "start": 0.0,
+    "end": 2.04
+   },
+   {
+    "text": "trap doors, driven by a small ESP32",
+    "start": 2.04,
+    "end": 4.56
+   },
+   {
+    "text": "board. Anything that isn't metal or plastic,",
+    "start": 4.56,
+    "end": 7.72
+   },
+   {
+    "text": "or that the robot is unsure about,",
+    "start": 7.72,
+    "end": 10.18
+   },
+   {
+    "text": "simply falls through into the mixed bin.",
+    "start": 10.18,
+    "end": 13.06
+   }
+  ]
+ },
+ "c2d": {
+  "dur": 3.225,
+  "subs": [
+   {
+    "text": "This is the real box, seen from",
+    "start": 0.0,
+    "end": 1.73
+   },
+   {
+    "text": "the front.",
+    "start": 1.73,
+    "end": 2.32
+   }
+  ]
+ },
+ "c3a": {
+  "dur": 6.925,
+  "subs": [
+   {
+    "text": "We didn't start with a box.",
+    "start": 0.0,
+    "end": 1.75
+   },
+   {
+    "text": "In October, the arm stood on a",
+    "start": 1.75,
+    "end": 3.69
+   },
+   {
+    "text": "table between two cardboard boxes.",
+    "start": 3.69,
+    "end": 5.88
+   }
+  ]
+ },
+ "c3b": {
+  "dur": 16.675,
+  "subs": [
+   {
+    "text": "The plan from our proposal was one",
+    "start": 0.0,
+    "end": 2.28
+   },
+   {
+    "text": "end-to-end model, ACT, that looks at the",
+    "start": 2.28,
+    "end": 4.95
+   },
+   {
+    "text": "cameras and moves the arm through the",
+    "start": 4.95,
+    "end": 7.42
+   },
+   {
+    "text": "whole task. We recorded 140 demonstrations by",
+    "start": 7.42,
+    "end": 10.41
+   },
+   {
+    "text": "guiding the arm ourselves, and trained one",
+    "start": 10.41,
+    "end": 13.21
+   },
+   {
+    "text": "model for plastic and one for metal.",
+    "start": 13.21,
+    "end": 15.62
+   }
+  ]
+ },
+ "c3c": {
+  "dur": 16.525,
+  "subs": [
+   {
+    "text": "It worked, mostly:",
+    "start": 0.0,
+    "end": 1.17
+   },
+   {
+    "text": "nine out of ten plastic and eight",
+    "start": 1.17,
+    "end": 3.27
+   },
+   {
+    "text": "out of ten metal attempts succeeded.",
+    "start": 3.27,
+    "end": 5.56
+   },
+   {
+    "text": "But each model needed about eighteen hours",
+    "start": 5.56,
+    "end": 8.21
+   },
+   {
+    "text": "of training on a laptop GPU, and",
+    "start": 8.21,
+    "end": 10.25
+   },
+   {
+    "text": "when it failed, we couldn't tell why.",
+    "start": 10.25,
+    "end": 12.6
+   },
+   {
+    "text": "Did it see wrong, grab wrong, or",
+    "start": 12.6,
+    "end": 14.64
+   },
+   {
+    "text": "carry wrong?",
+    "start": 14.64,
+    "end": 15.44
+   }
+  ]
+ },
+ "c3d": {
+  "dur": 11.15,
+  "subs": [
+   {
+    "text": "Even our first item detector, trained on",
+    "start": 0.0,
+    "end": 2.61
+   },
+   {
+    "text": "internet photos, scored practically zero on our",
+    "start": 2.61,
+    "end": 5.67
+   },
+   {
+    "text": "table. The lesson:",
+    "start": 5.67,
+    "end": 6.88
+   },
+   {
+    "text": "models only work in the scene they",
+    "start": 6.88,
+    "end": 9.12
+   },
+   {
+    "text": "were trained in.",
+    "start": 9.12,
+    "end": 10.2
+   }
+  ]
+ },
+ "c4a": {
+  "dur": 10.0,
+  "subs": [
+   {
+    "text": "So we changed two things.",
+    "start": 0.0,
+    "end": 1.67
+   },
+   {
+    "text": "First, the scene:",
+    "start": 1.67,
+    "end": 2.83
+   },
+   {
+    "text": "the closed box, with its own light",
+    "start": 2.83,
+    "end": 5.08
+   },
+   {
+    "text": "and fixed cameras, so the models always",
+    "start": 5.08,
+    "end": 7.65
+   },
+   {
+    "text": "see the same world.",
+    "start": 7.65,
+    "end": 8.94
+   }
+  ]
+ },
+ "c4b": {
+  "dur": 18.125,
+  "subs": [
+   {
+    "text": "Second, the job.",
+    "start": 0.0,
+    "end": 1.04
+   },
+   {
+    "text": "In a demonstration, the actual grasp is",
+    "start": 1.04,
+    "end": 3.49
+   },
+   {
+    "text": "only seventeen percent of the time, about",
+    "start": 3.49,
+    "end": 6.07
+   },
+   {
+    "text": "three seconds. Moving over the tray, carrying",
+    "start": 6.07,
+    "end": 8.89
+   },
+   {
+    "text": "to a bin, letting go and coming",
+    "start": 8.89,
+    "end": 10.85
+   },
+   {
+    "text": "home are the same every time, so",
+    "start": 10.85,
+    "end": 12.87
+   },
+   {
+    "text": "we scripted them, as smooth moves between",
+    "start": 12.87,
+    "end": 15.45
+   },
+   {
+    "text": "poses we captured by hand.",
+    "start": 15.45,
+    "end": 17.1
+   }
+  ]
+ },
+ "c4c": {
+  "dur": 19.025,
+  "subs": [
+   {
+    "text": "What's left for AI is two questions:",
+    "start": 0.0,
+    "end": 2.15
+   },
+   {
+    "text": "what is this item, and how do",
+    "start": 2.15,
+    "end": 3.89
+   },
+   {
+    "text": "I pick it up?",
+    "start": 3.89,
+    "end": 4.7
+   },
+   {
+    "text": "Here is the whole loop.",
+    "start": 4.7,
+    "end": 6.09
+   },
+   {
+    "text": "The tray changes, the item stops moving,",
+    "start": 6.09,
+    "end": 8.47
+   },
+   {
+    "text": "a detector finds it, and a classifier",
+    "start": 8.47,
+    "end": 10.67
+   },
+   {
+    "text": "decides the material.",
+    "start": 10.67,
+    "end": 11.95
+   },
+   {
+    "text": "Metal or plastic goes to the arm.",
+    "start": 11.95,
+    "end": 13.92
+   },
+   {
+    "text": "Anything else, or three failed grasps, goes",
+    "start": 13.92,
+    "end": 16.47
+   },
+   {
+    "text": "through the trap doors.",
+    "start": 16.47,
+    "end": 17.86
+   }
+  ]
+ },
+ "c5a": {
+  "dur": 15.275,
+  "subs": [
+   {
+    "text": "Every piece of data was recorded by",
+    "start": 0.0,
+    "end": 2.66
+   },
+   {
+    "text": "us, inside the box.",
+    "start": 2.66,
+    "end": 4.13
+   },
+   {
+    "text": "A first dataset in November taught us",
+    "start": 4.13,
+    "end": 6.94
+   },
+   {
+    "text": "what to fix.",
+    "start": 6.94,
+    "end": 7.9
+   },
+   {
+    "text": "The second one, in December, has 376",
+    "start": 7.9,
+    "end": 10.63
+   },
+   {
+    "text": "pick demonstrations, about 65 thousand frames.",
+    "start": 10.63,
+    "end": 14.1
+   }
+  ]
+ },
+ "c5b": {
+  "dur": 11.625,
+  "subs": [
+   {
+    "text": "To stop the model memorising a single",
+    "start": 0.0,
+    "end": 2.64
+   },
+   {
+    "text": "path, every demo starts from one of",
+    "start": 2.64,
+    "end": 5.13
+   },
+   {
+    "text": "68 fixed positions on the tray:",
+    "start": 5.13,
+    "end": 7.35
+   },
+   {
+    "text": "standing, lying, bottle caps, plus freestyle.",
+    "start": 7.35,
+    "end": 10.54
+   }
+  ]
+ },
+ "c5c": {
+  "dur": 14.4,
+  "subs": [
+   {
+    "text": "And some items were kept out completely:",
+    "start": 0.0,
+    "end": 2.78
+   },
+   {
+    "text": "eight objects, 318 pictures, that no model",
+    "start": 2.78,
+    "end": 5.69
+   },
+   {
+    "text": "ever trained on.",
+    "start": 5.69,
+    "end": 6.85
+   },
+   {
+    "text": "That's how we test on things the",
+    "start": 6.85,
+    "end": 9.08
+   },
+   {
+    "text": "robot has truly never seen.",
+    "start": 9.08,
+    "end": 10.98
+   },
+   {
+    "text": "All the data is on Hugging Face.",
+    "start": 10.98,
+    "end": 13.22
+   }
+  ]
+ },
+ "c6a": {
+  "dur": 19.775,
+  "subs": [
+   {
+    "text": "Step one: find the item.",
+    "start": 0.0,
+    "end": 1.63
+   },
+   {
+    "text": "We use a tiny YOLO detector with",
+    "start": 1.63,
+    "end": 3.77
+   },
+   {
+    "text": "a single class, item.",
+    "start": 3.77,
+    "end": 5.2
+   },
+   {
+    "text": "It's slightly more accurate than RT-DETR, a",
+    "start": 5.2,
+    "end": 8.06
+   },
+   {
+    "text": "model thirteen times bigger, and eleven times",
+    "start": 8.06,
+    "end": 11.05
+   },
+   {
+    "text": "faster: four milliseconds.",
+    "start": 11.05,
+    "end": 12.81
+   },
+   {
+    "text": "The win came from the data, not",
+    "start": 12.81,
+    "end": 14.89
+   },
+   {
+    "text": "the model: we checked every label and",
+    "start": 14.89,
+    "end": 17.36
+   },
+   {
+    "text": "fixed 29 bad boxes.",
+    "start": 17.36,
+    "end": 18.66
+   }
+  ]
+ },
+ "c6b": {
+  "dur": 21.65,
+  "subs": [
+   {
+    "text": "Step two: what material is it?",
+    "start": 0.0,
+    "end": 1.7
+   },
+   {
+    "text": "Instead of retraining a big network, we",
+    "start": 1.7,
+    "end": 3.89
+   },
+   {
+    "text": "keep DINOv3, a large pretrained vision model,",
+    "start": 3.89,
+    "end": 6.41
+   },
+   {
+    "text": "frozen, and train only one small layer",
+    "start": 6.41,
+    "end": 8.55
+   },
+   {
+    "text": "on top. On the never-seen items it's",
+    "start": 8.55,
+    "end": 10.58
+   },
+   {
+    "text": "right 83 percent of the time, and",
+    "start": 10.58,
+    "end": 12.45
+   },
+   {
+    "text": "sends something to the wrong bin at",
+    "start": 12.45,
+    "end": 14.42
+   },
+   {
+    "text": "most 0.6 percent of the time.",
+    "start": 14.42,
+    "end": 16.06
+   },
+   {
+    "text": "A fully fine-tuned model did worse, even",
+    "start": 16.06,
+    "end": 18.31
+   },
+   {
+    "text": "with two thousand extra internet photos.",
+    "start": 18.31,
+    "end": 20.56
+   }
+  ]
+ },
+ "c6c": {
+  "dur": 9.05,
+  "subs": [
+   {
+    "text": "And when it's unsure, below sixty percent,",
+    "start": 0.0,
+    "end": 2.63
+   },
+   {
+    "text": "the item goes to the mixed bin.",
+    "start": 2.63,
+    "end": 4.59
+   },
+   {
+    "text": "Adding a new item takes under two",
+    "start": 4.59,
+    "end": 6.67
+   },
+   {
+    "text": "seconds of refitting.",
+    "start": 6.67,
+    "end": 8.02
+   }
+  ]
+ },
+ "c7a": {
+  "dur": 10.65,
+  "subs": [
+   {
+    "text": "Step three: the grasp.",
+    "start": 0.0,
+    "end": 1.34
+   },
+   {
+    "text": "The pick model is ACT again, but",
+    "start": 1.34,
+    "end": 3.26
+   },
+   {
+    "text": "now it only learns those three seconds,",
+    "start": 3.26,
+    "end": 5.58
+   },
+   {
+    "text": "and it's told what the item looks",
+    "start": 5.58,
+    "end": 7.56
+   },
+   {
+    "text": "like and where it is on the",
+    "start": 7.56,
+    "end": 9.19
+   },
+   {
+    "text": "tray.",
+    "start": 9.19,
+    "end": 9.54
+   }
+  ]
+ },
+ "c7b": {
+  "dur": 9.55,
+  "subs": [
+   {
+    "text": "We also trained a Diffusion Policy for",
+    "start": 0.0,
+    "end": 2.65
+   },
+   {
+    "text": "comparison. On the real arm it moved",
+    "start": 2.65,
+    "end": 5.17
+   },
+   {
+    "text": "in jerks and grasped less often, so",
+    "start": 5.17,
+    "end": 7.62
+   },
+   {
+    "text": "ACT stayed.",
+    "start": 7.62,
+    "end": 8.44
+   }
+  ]
+ },
+ "c8a": {
+  "dur": 12.35,
+  "subs": [
+   {
+    "text": "On the fifteenth of December we ran",
+    "start": 0.0,
+    "end": 2.6
+   },
+   {
+    "text": "the whole system live:",
+    "start": 2.6,
+    "end": 4.26
+   },
+   {
+    "text": "five runs, 37 minutes, 57 items, 64",
+    "start": 4.26,
+    "end": 6.85
+   },
+   {
+    "text": "grasp attempts. And we reviewed every one",
+    "start": 6.85,
+    "end": 9.88
+   },
+   {
+    "text": "of them on video.",
+    "start": 9.88,
+    "end": 11.18
+   }
+  ]
+ },
+ "c8b": {
+  "dur": 17.65,
+  "subs": [
+   {
+    "text": "The material was right 82 percent of",
+    "start": 0.0,
+    "end": 2.56
+   },
+   {
+    "text": "the time, and right or safe in",
+    "start": 2.56,
+    "end": 4.7
+   },
+   {
+    "text": "56 cases out of 57:",
+    "start": 4.7,
+    "end": 6.08
+   },
+   {
+    "text": "when unsure, the item went to the",
+    "start": 6.08,
+    "end": 8.43
+   },
+   {
+    "text": "mixed bin. Overall, 41 percent of grasp",
+    "start": 8.43,
+    "end": 11.19
+   },
+   {
+    "text": "attempts were full successes, and 61 percent",
+    "start": 11.19,
+    "end": 14.3
+   },
+   {
+    "text": "of items ended in the right bin.",
+    "start": 14.3,
+    "end": 16.58
+   }
+  ]
+ },
+ "c8c": {
+  "dur": 21.05,
+  "subs": [
+   {
+    "text": "With a single bottle, can or jug,",
+    "start": 0.0,
+    "end": 1.83
+   },
+   {
+    "text": "the arm picked it 18 times out",
+    "start": 1.83,
+    "end": 3.5
+   },
+   {
+    "text": "of 19, mostly items it had never",
+    "start": 3.5,
+    "end": 5.28
+   },
+   {
+    "text": "seen. It breaks on scenes our demos",
+    "start": 5.28,
+    "end": 7.22
+   },
+   {
+    "text": "never showed: bottle caps, zero out of",
+    "start": 7.22,
+    "end": 9.32
+   },
+   {
+    "text": "sixteen; piles, three out of fourteen; and",
+    "start": 9.32,
+    "end": 11.64
+   },
+   {
+    "text": "a sock lying on a can, which",
+    "start": 11.64,
+    "end": 13.2
+   },
+   {
+    "text": "rode along into the metal bin.",
+    "start": 13.2,
+    "end": 14.87
+   },
+   {
+    "text": "It wasn't about unfamiliar positions:",
+    "start": 14.87,
+    "end": 16.92
+   },
+   {
+    "text": "every target was within a cap's width",
+    "start": 16.92,
+    "end": 18.97
+   },
+   {
+    "text": "of a training start.",
+    "start": 18.97,
+    "end": 20.1
+   }
+  ]
+ },
+ "c9a": {
+  "dur": 13.6,
+  "subs": [
+   {
+    "text": "What we learned.",
+    "start": 0.0,
+    "end": 1.08
+   },
+   {
+    "text": "Let models do only what is hard",
+    "start": 1.08,
+    "end": 3.12
+   },
+   {
+    "text": "to script. Frozen features with a tiny",
+    "start": 3.12,
+    "end": 5.6
+   },
+   {
+    "text": "head can beat fine-tuning.",
+    "start": 5.6,
+    "end": 7.32
+   },
+   {
+    "text": "Clean data beats a bigger model.",
+    "start": 7.32,
+    "end": 9.42
+   },
+   {
+    "text": "And give the robot a safe way",
+    "start": 9.42,
+    "end": 11.33
+   },
+   {
+    "text": "to say: not sure.",
+    "start": 11.33,
+    "end": 12.48
+   }
+  ]
+ },
+ "c9b": {
+  "dur": 10.575,
+  "subs": [
+   {
+    "text": "Next, we'd send caps and piles straight",
+    "start": 0.0,
+    "end": 2.55
+   },
+   {
+    "text": "to the doors, record demonstrations of exactly",
+    "start": 2.55,
+    "end": 5.55
+   },
+   {
+    "text": "those scenes, and move from a laptop",
+    "start": 5.55,
+    "end": 7.91
+   },
+   {
+    "text": "to a small Jetson board.",
+    "start": 7.91,
+    "end": 9.5
+   }
+  ]
+ },
+ "c9c": {
+  "dur": 3.95,
+  "subs": [
+   {
+    "text": "Code, data and models are open.",
+    "start": 0.0,
+    "end": 1.8
+   },
+   {
+    "text": "Thanks for watching.",
+    "start": 1.8,
+    "end": 2.98
+   }
+  ]
+ }
+}
