@@ -1,0 +1,32 @@
+id,video,run,src,in,out,note
+P1,promo,box_20261215_144646,showcase,53,63,run 1 c1 HELL can hover-grasp-lift
+P2,promo,pipeline_20261022_141947,showcase,126,142,Oct open table: can dropped and picked
+P3,promo,box_20261215_152427,showcase,24,33,run 4 c0 detergent jug to plastic
+P4,promo,box_20261215_144646,showcase,50,70,run 1 c1 full cycle
+P5,promo,box_20261215_144646,showcase,122,130,yellow ball to trap doors
+P6a,promo,box_20261215_144646,showcase,32,43,c0 clear bottle
+P6b,promo,box_20261215_144646,showcase,104,117,c3 crushed Red Bull
+P6c,promo,box_20261215_144646,showcase,171,182,c5 dry shampoo
+P6d,promo,box_20261215_152427,showcase,43,55,run 4 c1 second jug
+P6e,promo,box_20261215_152427,showcase,142,154,run 4 c3 1886 bottle (TEST)
+P6f,promo,box_20261215_153335,showcase,84,96,run 5 c3 HELL Classic
+P6g,promo,box_20261215_153335,showcase,1024,1036,run 5 c33 Karpatska
+P6h,promo,box_20261215_153335,showcase,1125,1140,run 5 c35-c36 two bottles
+P7,promo,box_20261215_153335,showcase,364,450,run 5 three caps 0 picks
+P8,promo,box_20261215_153335,showcase,598,622,run 5 c19 can + sock
+E1,explainer,box_20261215_144646,showcase,50,72,run 1 c1 full cycle 1x
+E2,explainer,pipeline_20261022_141947,showcase,126,160,Oct open table metal
+E3,explainer,pipeline_20261022_141947,showcase,215,245,Oct open table plastic bottle
+E4,explainer,rollout_plastic_setupv2_act_plastic_20261020_1926_20261020_201337,rollout,0,30,Oct whole-task ACT rollout
+E5,explainer,box_20261215_144646,showcase,20,32,1886 bottle plastic 0.53 to doors
+E6,explainer,box_20261215_144646,showcase,122,137,ball and hair tie to doors
+E7,explainer,box_20261130_194438,showcase,70,135,Nov 30 first box runs v1
+E8,explainer,box_20261213_151246,showcase,20,50,Dec 13 Diffusion Policy
+E9,explainer,box_20261215_144646,showcase,32,40,ACT-DINO bottle grasp
+E10,explainer,box_20261215_152427,showcase,24,50,two jugs to plastic
+E11,explainer,box_20261215_153335,showcase,364,450,three caps
+E12,explainer,box_20261215_153335,showcase,586,622,sock on can to metal bin
+E13,explainer,box_20261215_153335,showcase,840,900,pile of four cans
+E14,explainer,box_20261215_153335,showcase,299,330,printed sleeve metal 0.75
+E15,explainer,box_20261215_153335,showcase,1024,1140,four clean picks
+E16,explainer,box_20261215_151506,front,373,420,run 2 jam (no showcase)

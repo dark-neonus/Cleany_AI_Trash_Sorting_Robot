@@ -1,0 +1,89 @@
+# Explainer narration (docs/videos/explainer_script.md section 6), one block per WAV.
+# Written for speech: names spelled the way they should sound; [word](/IPA/) forces a pronunciation in Kokoro.
+
+## c0a
+This is [Cleany](/klˈini/). You put a piece of trash into the box, and a robot arm decides what it is and where it goes: metal, plastic, or, if it isn't sure, the mixed bin.
+
+## c0b
+In this video: how we built it, what didn't work, and how well it does today.
+
+## c1a
+Recyclables thrown into a mixed bin are lost. Sorting plants use infrared sensors and air jets, but they're built for a plant, not for an office, a dorm, or a kitchen.
+
+## c1b
+So we built a small sorter, around one rule. A wrong item can spoil a whole recycling bin, but a can in the mixed bin only loses one item. So the robot is always allowed to say: I'm not sure.
+
+## c2a
+Everything happens inside a closed box that we designed and built.
+
+## c2b
+Inside is an S O one oh one arm, an open-source arm made of 3D-printed parts and small servos. A camera on the roof looks down at the tray, a second one rides on the gripper, and an LED strip keeps the light the same every time. On the sides are the metal and the plastic bins.
+
+## c2c
+The tray itself is a pair of trap doors, driven by a small E S P thirty-two board. Anything that isn't metal or plastic, or that the robot is unsure about, simply falls through into the mixed bin.
+
+## c2d
+This is the real box, seen from the front.
+
+## c3a
+We didn't start with a box. In October, the arm stood on a table between two cardboard boxes.
+
+## c3b
+The plan from our proposal was one end-to-end model, A C T, that looks at the cameras and moves the arm through the whole task. We recorded 140 demonstrations by guiding the arm ourselves, and trained one model for plastic and one for metal.
+
+## c3c
+It worked, mostly: nine out of ten plastic and eight out of ten metal attempts succeeded. But each model needed about eighteen hours of training on a laptop GPU, and when it failed, we couldn't tell why. Did it see wrong, grab wrong, or carry wrong?
+
+## c3d
+Even our first item detector, trained on internet photos, scored practically zero on our table. The lesson: models only work in the scene they were trained in.
+
+## c4a
+So we changed two things. First, the scene: the closed box, with its own light and fixed cameras, so the models always see the same world.
+
+## c4b
+Second, the job. In a demonstration, the actual grasp is only seventeen percent of the time, about three seconds. Moving over the tray, carrying to a bin, letting go and coming home are the same every time, so we scripted them, as smooth moves between poses we captured by hand.
+
+## c4c
+What's left for AI is two questions: what is this item, and how do I pick it up? Here is the whole loop. The tray changes, the item stops moving, a detector finds it, and a classifier decides the material. Metal or plastic goes to the arm. Anything else, or three failed grasps, goes through the trap doors.
+
+## c5a
+Every piece of data was recorded by us, inside the box. A first dataset in November taught us what to fix. The second one, in December, has 376 pick demonstrations, about 65 thousand frames.
+
+## c5b
+To stop the model memorising a single path, every demo starts from one of 68 fixed positions on the tray: standing, lying, bottle caps, plus freestyle.
+
+## c5c
+And some items were kept out completely: eight objects, 318 pictures, that no model ever trained on. That's how we test on things the robot has truly never seen. All the data is on Hugging Face.
+
+## c6a
+Step one: find the item. We use a tiny YOLO detector with a single class, item. It's slightly more accurate than R T DETR, a model thirteen times bigger, and eleven times faster: four milliseconds. The win came from the data, not the model: we checked every label and fixed 29 bad boxes.
+
+## c6b
+Step two: what material is it? Instead of retraining a big network, we keep Dino v three, a large pretrained vision model, frozen, and train only one small layer on top. On the never-seen items it's right 83 percent of the time, and sends something to the wrong bin at most 0.6 percent of the time. A fully fine-tuned model did worse, even with two thousand extra internet photos.
+
+## c6c
+And when it's unsure, below sixty percent, the item goes to the mixed bin. Adding a new item takes under two seconds of refitting.
+
+## c7a
+Step three: the grasp. The pick model is A C T again, but now it only learns those three seconds, and it's told what the item looks like and where it is on the tray.
+
+## c7b
+We also trained a Diffusion Policy for comparison. On the real arm it moved in jerks and grasped less often, so A C T stayed.
+
+## c8a
+On the fifteenth of December we ran the whole system live: five runs, 37 minutes, 57 items, 64 grasp attempts. And we reviewed every one of them on video.
+
+## c8b
+The material was right 82 percent of the time, and right or safe in 56 cases out of 57: when unsure, the item went to the mixed bin. Overall, 41 percent of grasp attempts were full successes, and 61 percent of items ended in the right bin.
+
+## c8c
+With a single bottle, can or jug, the arm picked it 18 times out of 19, mostly items it had never seen. It breaks on scenes our demos never showed: bottle caps, zero out of sixteen; piles, three out of fourteen; and a sock lying on a can, which rode along into the metal bin. It wasn't about unfamiliar positions: every target was within a cap's width of a training start.
+
+## c9a
+What we learned. Let models do only what is hard to script. Frozen features with a tiny head can beat fine-tuning. Clean data beats a bigger model. And give the robot a safe way to say: not sure.
+
+## c9b
+Next, we'd send caps and piles straight to the doors, record demonstrations of exactly those scenes, and move from a laptop to a small Jetson board.
+
+## c9c
+Code, data and models are open. Thanks for watching.

@@ -28,28 +28,35 @@
   header {
     position: relative; flex: none; height: 94mm; padding: 10mm 16mm 0 16mm; color: white;
     background: linear-gradient(115deg, #173D2B 0%, var(--forest) 45%, var(--fern) 100%);
-    display: flex; gap: 10mm; overflow: hidden;
+    display: flex; gap: 8mm; overflow: hidden;
   }
   header::after { /* soft rings */
     content: ""; position: absolute; right: -60mm; top: -70mm; width: 190mm; height: 190mm; border-radius: 50%;
     border: 18mm solid rgba(255,255,255,.05); pointer-events: none;
   }
-  .h-left { flex: 1; display: flex; flex-direction: column; }
+  .h-left { flex: 1; display: flex; flex-direction: column; position: relative; }
+  .qrs { flex: none; align-self: flex-start; margin-top: 14mm; display: flex; gap: 3mm; position: relative; z-index: 1; }
+  .qr { width: 36mm; background: white; border-radius: 3mm; padding: 2.5mm 2.5mm 1.8mm 2.5mm;
+        text-align: center; box-shadow: 0 2mm 6mm rgba(0,0,0,.22); }
+  .qr img, .qr .slot { width: 31mm; height: 31mm; display: block; }
+  .qr .slot { border: 0.6mm dashed var(--sage); border-radius: 2mm; display: grid; place-items: center;
+              font-size: 9pt; color: var(--muted); }
+  .qr div.l { font-size: 8.5pt; font-weight: 900; color: var(--forest); letter-spacing: .02em; margin-top: 1.4mm; white-space: nowrap; }
   .tag { align-self: flex-start; font-size: 11pt; font-weight: 700; letter-spacing: .12em; padding: 1.6mm 4mm;
          border-radius: 10mm; background: rgba(255,255,255,.14); }
-  h1 { font-size: 86pt; font-weight: 900; line-height: .95; letter-spacing: -.02em; margin-top: 4mm; }
+  h1 { font-size: 78pt; font-weight: 900; line-height: .95; letter-spacing: -.02em; margin-top: 4mm; }
   h1 .dot { color: var(--sage); }
-  .subtitle { font-size: 24pt; font-weight: 300; line-height: 1.15; margin-top: 2.5mm; white-space: nowrap; }
-  .title-row { display: flex; align-items: flex-end; gap: 8mm; }
+  .subtitle { font-size: 21pt; font-weight: 300; line-height: 1.15; margin-top: 2.5mm; }
+  .title-row { display: flex; align-items: flex-end; gap: 6mm; }
   .title-row .bins { margin: 0 0 4.5mm 0; }
   .bins { display: flex; gap: 3mm; margin-top: 4.5mm; }
-  .bin { font-size: 12pt; font-weight: 900; letter-spacing: .08em; padding: 1.6mm 4.5mm; border-radius: 2mm; }
+  .bin { font-size: 10.5pt; font-weight: 900; letter-spacing: .08em; padding: 1.6mm 4.5mm; border-radius: 2mm; }
   .bin.m { background: var(--metal); } .bin.p { background: var(--plastic); } .bin.x { background: rgba(255,255,255,.18); }
-  .authors { margin-top: auto; padding-bottom: 14mm; display: flex; align-items: baseline; gap: 8mm; }
+  .authors { margin-top: auto; padding-bottom: 12mm; display: flex; flex-direction: column; gap: 0.8mm; }
   .authors .names { font-size: 20pt; font-weight: 700; }
   .authors .repo { font-size: 12pt; color: #CFE6D0; }
-  .h-right { width: 104mm; position: relative; padding-top: 2mm; }
-  .cad { width: 104mm; height: 76mm; border-radius: 6mm; background: #2E3440 url(figures/cad_box.jpg) center/contain no-repeat;
+  .h-right { width: 62mm; position: relative; padding-top: 2mm; }
+  .cad { width: 62mm; height: 80mm; border-radius: 5mm; background: #161C22 url(figures/cad_render.png) center/cover no-repeat;
          box-shadow: 0 3mm 9mm rgba(0,0,0,.25); }
   .cad-cap { position: absolute; left: 4mm; bottom: 4mm; font-size: 10pt; color: #C9D3DE; }
 
@@ -119,14 +126,15 @@
   .sub { font-size: 12.5pt; font-weight: 900; color: var(--forest); }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
   .frames { display: flex; gap: 2mm; }
-  .frames img { width: 33%; border-radius: 1.8mm; display: block; }
+  .frames img { width: 33%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 1.8mm; display: block; }
   .det { display: grid; grid-template-columns: auto auto auto; gap: 0; font-size: 11.5pt; border-radius: 2mm; overflow: hidden; }
   .det div { padding: 1.6mm 2.5mm; background: var(--paper); }
   .det .h { background: var(--mint); font-weight: 900; color: var(--forest); }
   .det .win { color: var(--fern); font-weight: 900; }
 
-  .limits { display: grid; grid-template-columns: 1fr 44mm; gap: 5mm; }
-  .limits img { width: 44mm; border-radius: 2mm; display: block; }
+  .fails { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.5mm; }
+  .fails img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 2mm; display: block; }
+  .fails figcaption { font-size: 10pt; line-height: 1.2; color: var(--muted); margin-top: 1mm; }
   .takeaway { background: var(--forest); color: white; border-radius: 3.5mm; padding: 4.5mm 5.5mm; font-size: 16pt; line-height: 1.3; }
   .takeaway b { color: var(--sage); }
 
@@ -141,24 +149,28 @@
   <div class="h-left">
     <div class="tag">UKRAINIAN CATHOLIC UNIVERSITY · ARTIFICIAL INTELLIGENCE COURSE · 2026</div>
     <div class="title-row"><h1>Cleany<span class="dot">.</span></h1><div class="bins"><span class="bin m">METAL</span><span class="bin p">PLASTIC</span><span class="bin x">MIXED · NOT SURE</span></div></div>
-    <div class="subtitle">A robot arm in a box that sorts trash: metal, plastic, or the mixed bin</div>
+    <div class="subtitle">A robot arm in a box that sorts trash:<br>metal, plastic, or the mixed bin</div>
     <div class="authors">
       <span class="names">Yelyzaveta Bugir · Nazar Pasichnyk</span>
       <span class="repo">github.com/dark-neonus/Cleany_AI_Trash_Sorting_Robot</span>
     </div>
   </div>
+  <div class="qrs">
+    <div class="qr"><img src="figures/qr_repo.svg" alt="QR code: github.com/dark-neonus/Cleany_AI_Trash_Sorting_Robot"><div class="l">GITHUB REPO</div></div>
+    <div class="qr"><!-- QR: promo video --><div class="slot">QR here</div><div class="l">PROMO VIDEO</div></div>
+    <div class="qr"><!-- QR: video overview --><div class="slot">QR here</div><div class="l">VIDEO OVERVIEW</div></div>
+  </div>
   <div class="h-right">
     <div class="cad"></div>
-    <div class="cad-cap">the box: SO-101 arm, tray with trap doors, two bins</div>
   </div>
 </header>
 
 <section class="kpis">
-  <div class="kpi"><div class="n">459</div><div class="l">pick demos recorded in the box: 376 in dataset v2 + 83 in v1 (64.7 k v2 frames)</div></div>
-  <div class="kpi"><div class="n">83.3<small>%</small></div><div class="l">accuracy on 318 never-seen test pictures (8 objects, incl. “other”)</div></div>
-  <div class="kpi"><div class="n">0–0.6<small>%</small></div><div class="l">wrong-bin rate on held-out test (98–100 % of “other” kept out)</div></div>
-  <div class="kpi"><div class="n">0.945</div><div class="l">YOLO26n detector mAP<sub>50</sub> on 318 unseen test images (3.6 ms)</div></div>
-  <div class="kpi"><div class="n">5<small>-fold</small></div><div class="l">GroupCV split by object (35 train + 8 held-out test objects)</div></div>
+  <div class="kpi"><div class="n">376</div><div class="l">pick demos in dataset v2 (12 items, 68 start spots, 64.7 k frames) + 83 in v1</div></div>
+  <div class="kpi"><div class="n">83.3<small>%</small></div><div class="l">accuracy on 318 held-out test pictures, 0–0.6&nbsp;% wrong bin (YOLO26n mAP<sub>50</sub> 0.945)</div></div>
+  <div class="kpi"><div class="n">56<small>/57</small></div><div class="l">material decisions on the arm right (47) or safe (9 → mixed bin); 1 wrong, it never reached a bin</div></div>
+  <div class="kpi"><div class="n">18<small>/19</small></div><div class="l">isolated bottles, cans and jugs picked by ACT on the arm (but 0/16 bottle caps)</div></div>
+  <div class="kpi"><div class="n">61<small>%</small></div><div class="l">of 57 live items or scenes ended in the right bin; 33&nbsp;% safe in the mixed bin, 4&nbsp;% wrong bin</div></div>
 </section>
 
 <main>
@@ -166,29 +178,27 @@
   <div class="row">
     <div class="card">
       <h2><span class="no">1</span>The problem<span class="crit">context</span></h2>
-      <p>Recyclables thrown into a mixed bin are lost: mixed with food and paper, metal and plastic are slow and dirty
-        to pick out by hand. Sorting plants do it with cameras, near-infrared sensors and air jets, but they are sized and
-        priced for a plant, not for the place where trash is born: an office, a dorm, a kitchen.</p>
-      <div class="callout"><b>Goal:</b> a small, cheap robot that sorts at the source. An item is dropped into the box;
-        the arm puts it into the <span class="metal">metal</span> or <span class="plastic">plastic</span> bin, and anything
-        it is not sure about falls through trap doors into the <b>mixed</b> bin.</div>
-      <div class="chips"><span class="chip">SO-101 arm</span><span class="chip">top + wrist camera</span><span class="chip">ESP32 trap doors</span><span class="chip">one laptop GPU, 4 GB</span></div>
+      <p>Recyclables in a mixed bin are lost. Sorting plants use cameras, NIR sensors and air jets, but they are built for a plant,
+        not for an office, a dorm or a kitchen.</p>
+      <div class="callout"><b>Goal:</b> a small, cheap robot that sorts at the source: the arm puts an item into the
+        <span class="metal">metal</span> or <span class="plastic">plastic</span> bin; anything it is not sure about drops into the <b>mixed</b> bin.</div>
+      <div class="chips"><span class="chip">SO-101 arm</span><span class="chip">top + wrist camera</span><span class="chip">ESP32 trap doors</span><span class="chip">laptop GPU, 4 GB</span></div>
     </div>
     <div class="card">
       <h2><span class="no">2</span>What exists<span class="crit">SOTA &amp; trends</span></h2>
       <table>
-        <tr><td>Sorting plants</td><td>NIR sensors, air jets, delta robots: fast, but built for a plant</td></tr>
-        <tr><td>Detectors</td><td>YOLO family: small and fast, but closed-set. RF-DETR (DINOv2 backbone): 12× larger</td></tr>
-        <tr><td>Open-set vision</td><td>Frozen DINOv2/v3 features + a linear probe with confidence reject can say “not sure”. Uncalibrated softmax cannot: 44 % of unknowns still pass at confidence ≥ 0.9 [1]</td></tr>
-        <tr><td>Robot learning</td><td>ACT and Diffusion Policy learn from 50–100 demos (SO-101: 9/10 vs 8/10). VLAs (SmolVLA, π0) are too big for us; all stay under 13 % on unseen tasks [2]</td></tr>
+        <tr><td>Sorting plants</td><td>NIR sensors, air jets: fast, but plant-sized</td></tr>
+        <tr><td>Detectors</td><td>YOLO: small, fast, closed-set. RF-DETR: 12× larger</td></tr>
+        <tr><td>Open-set vision</td><td>Frozen DINOv2/v3 + linear probe can say “not sure”; plain softmax passes 44 % of unknowns [1]</td></tr>
+        <tr><td>Robot learning</td><td>ACT, Diffusion Policy: 50–100 demos suffice. VLAs: too big, &lt;13 % on unseen tasks [2]</td></tr>
       </table>
-      <div class="callout small"><b>Trend:</b> frozen foundation-model features + a small task-specific head.</div>
+      <div class="callout small"><b>Trend:</b> frozen foundation-model features + a small task head.</div>
     </div>
   </div>
 
   <!-- row 2: solution -->
   <div class="card">
-    <h2><span class="no">3</span>Our solution: math for what is predictable, models only where needed<span class="crit">method</span></h2>
+    <h2><span class="no">3</span>Our solution: scripts for what is predictable, models only where needed<span class="crit">method</span></h2>
     <div class="sol">
       <div class="photo"><img src="figures/setup_v3_workspace_labeled.png" alt="the box"><div class="tiny muted" style="margin-top:1.5mm">own light, fixed cameras,<br>two bins, trap doors</div></div>
       <svg viewBox="0 0 1000 236" xmlns="http://www.w3.org/2000/svg" font-family="Lato, sans-serif">
@@ -235,94 +245,103 @@
     </div>
   </div>
 
+  <!-- data -->
+  <div class="card">
+    <h2><span class="no">4</span>Our data: recorded in the box, test objects never trained on<span class="crit">data</span></h2>
+    <img src="figures/dataset_strip.png" alt="train and test objects" style="width:100%;display:block">
+    <div class="small muted">Frame colour: <b style="color:#2E86DE">metal</b> · <b style="color:#2EAA46">plastic</b> · <b style="color:#8C8C8C">other</b>; number = pick demos (train) or test pictures (test). 376 demos = 64.7 k frames, 36 min; detector: 463 labelled frames. 5-fold cross-validation split by object; the 8 test objects were scored once, after every choice. Dataset v2: 2–15 Dec, 68 fixed start positions (+ 83 demos in v1).</div>
+  </div>
+
   <!-- row 3 -->
   <div class="row">
     <div class="card">
-      <h2><span class="no">4</span>Why this method<span class="crit">choices &amp; alternatives</span></h2>
+      <h2><span class="no">5</span>Why this method<span class="crit">choices &amp; alternatives</span></h2>
       <table>
         <tr><th>Choice</th><th>Why, and what we dropped</th></tr>
-        <tr><td>Learn only hover → lifted</td><td>the grasp is 17 % of a demo (3.1 s); a script does the other 83 % perfectly. Before: one ACT per material for the whole 20 s</td></tr>
-        <tr><td>Closed box</td><td>models only work in the scene they were recorded in: own light, fixed cameras</td></tr>
-        <tr><td>One-class YOLO26n</td><td>beats transformer RT-DETR-L on both CV and test (mAP<sub>50</sub> 0.982 vs 0.974 CV; 0.945 vs 0.943 test) at 3.6 vs 43.9 ms, 13× fewer parameters</td></tr>
-        <tr><td>DINOv3 + Linear Probe</td><td>frozen ViT-B CLS + L2 linear probe (pure NumPy, <code>crop_pad=0.05</code>, refits in &lt;2 s). Lifts CV 72 → 87 %, cuts wrong-bin 5× vs k-NN, and beats fine-tuned ViT-B on held-out test without Kaggle photos</td></tr>
-        <tr><td>ACT + frozen DINOv3</td><td>pretrained features + item offset; smooth single-pass temporal ensembling. Dropped: SmolVLA (failed pilot) &amp; Diffusion Policy (jerky on arm: 100 DDPM steps, no ensembling, worse grasp)</td></tr>
-        <tr><td>Doubt → mixed bin</td><td>a wrong item spoils a bin; a can in the mixed bin loses only one item</td></tr>
+        <tr><td>Learn only the grasp</td><td>it is 17 % of a demo; scripts do the rest. Dropped: one whole-task ACT per material</td></tr>
+        <tr><td>Closed box</td><td>models only work in the scene they were recorded in</td></tr>
+        <tr><td>YOLO26n, one class</td><td>beats RT-DETR-L (mAP<sub>50</sub> 0.945 vs 0.943 on test) at 3.6 vs 43.9 ms</td></tr>
+        <tr><td>DINOv3 + linear probe</td><td>CV 72 → 87 %, 5× fewer wrong bins than k-NN; beats fine-tuned ViT-B on test</td></tr>
+        <tr><td>ACT + frozen DINOv3</td><td>smooth, 376 demos. Dropped: SmolVLA, Diffusion Policy (jerky, worse grasps)</td></tr>
+        <tr><td>Doubt → mixed bin</td><td>a wrong item spoils a bin; a mixed-bin item loses only itself</td></tr>
       </table>
-      <div class="bars" style="width:76%">
-        <div class="sub">DINOv3 classifier evolution (5-fold CV, 463 crops / 35 objects)</div>
-        <div class="tiny muted" style="margin-top:-1mm">same frozen ViT-B backbone, own box data only · accuracy (wrong bin)</div>
-        <div class="bar"><span class="lbl">k-NN (patch mean)</span><span class="track"><span class="fill" style="display:block;width:71.9%"></span></span><span class="v">72 % (5.4%)</span></div>
-        <div class="bar"><span class="lbl">k-NN (tight pad)</span><span class="track"><span class="fill" style="display:block;width:77.5%"></span></span><span class="v">78 % (9.1%)</span></div>
-        <div class="bar best"><span class="lbl">CLS + Linear Probe</span><span class="track"><span class="fill" style="display:block;width:86.8%"></span></span><span class="v">87 % (1.1%)</span></div>
-      </div>
+      <div class="callout small"><b>Checked on the arm:</b> ACT picked 15/17 unseen single bottles, cans and jugs; every target was ≤ 33 px from a demo start. Failures come from unseen <b>scenes</b> (caps, piles), not positions.</div>
     </div>
     <div class="card">
-      <h2><span class="no">5</span>Results<span class="crit">in the box</span></h2>
+      <h2><span class="no">6</span>Results<span class="crit">test set &amp; on the arm</span></h2>
       <div class="bars">
-        <div class="sub">Never-seen items in the box: overall accuracy</div>
-        <div class="tiny muted" style="margin-top:-1mm">318 pictures of 8 held-out items (metal, plastic, other) · top bar: own data · lower bar: + 2.2 k Kaggle</div>
-        <div class="bar best"><span class="lbl">DINOv3 Linear Probe</span><span class="track dual"><span class="fill" style="width:83.3%"></span></span><span class="v">83.3 %</span></div>
+        <div class="sub">A · Held-out test: 318 pictures of 8 never-seen objects</div>
+        <div class="bar best"><span class="lbl">DINOv3 + probe</span><span class="track dual"><span class="fill" style="width:83.3%"></span></span><span class="v">83 %</span></div>
         <div class="bar"><span class="lbl">DINOv3 + k-NN</span><span class="track dual"><span class="fill o" style="width:80.2%"></span><span class="fill k" style="width:79.9%"></span></span><span class="v">80 / 80 %</span></div>
-        <div class="bar"><span class="lbl">fine-tuned ViT-B</span><span class="track dual"><span class="fill o" style="width:70.8%"></span><span class="fill k" style="width:80.8%"></span></span><span class="v">71 / 81 %</span></div>
+        <div class="bar"><span class="lbl">ViT-B fine-tuned</span><span class="track dual"><span class="fill o" style="width:70.8%"></span><span class="fill k" style="width:80.8%"></span></span><span class="v">71 / 81 %</span></div>
         <div class="bar"><span class="lbl">YOLO26n-cls</span><span class="track dual"><span class="fill o" style="width:61.9%"></span><span class="fill k" style="width:71.7%"></span></span><span class="v">62 / 72 %</span></div>
-        <div class="tiny">wrong bin (own data): <b style="color:var(--fern)">Linear Probe 0–0.6 %</b> · k-NN 1.9 % · ViT-B 11.3 % · YOLO-cls 17.3 % · “other” kept out: <b style="color:var(--fern)">98–100 %</b></div>
+        <div class="tiny">lower bar: + 2.2 k Kaggle · wrong bin: <b style="color:var(--fern)">probe 0–0.6 %</b>, ViT-B 11 %, YOLO-cls 17 %</div>
       </div>
+      <div class="sub" style="margin-top:1mm">B · On the arm, 15 Dec: 5 live runs, 57 items, 64 grasps</div>
       <div class="two">
         <div>
-          <div class="frames"><img src="figures/front_0.jpg" alt=""><img src="figures/front_1.jpg" alt=""><img src="figures/front_2.jpg" alt=""></div>
-          <div class="tiny muted" style="margin-top:1.2mm">top camera: detector boxes, coloured by material</div>
+          <div class="frames"><img src="figures/arm_grasp.jpg" alt=""><img src="figures/arm_carry.jpg" alt=""><img src="figures/arm_release.jpg" alt=""></div>
+          <div class="tiny muted" style="margin-top:1.2mm">an unseen can: grasp → carry → metal bin, ≈ 16.5 s</div>
+          <div class="det" style="margin-top:2.5mm">
+            <div class="h">Whole system</div><div class="h">result</div><div class="h">rate</div>
+            <div>decision right</div><div>47 / 57</div><div class="win">82 %</div>
+            <div>right or safe</div><div>56 / 57</div><div class="win">98 %</div>
+            <div>ended in right bin</div><div>35 / 57</div><div>61 %</div>
+          </div>
         </div>
-        <div class="det">
-          <div class="h">Detector</div><div class="h">mAP<sub>50</sub> CV · test</div><div class="h">speed · size</div>
-          <div><b>YOLO26n</b></div><div class="win">0.982 · 0.945</div><div class="win">3.6 ms · 2.5 M</div>
-          <div>RT-DETR-L</div><div>0.974 · 0.943</div><div>43.9 ms · 32.8 M</div>
+        <div class="bars">
+          <div class="tiny muted">ACT: the item left the tray</div>
+          <div class="bar best" style="grid-template-columns:26mm 1fr 13mm"><span class="lbl">one item</span><span class="track"><span class="fill" style="display:block;width:94.7%"></span></span><span class="v">18/19</span></div>
+          <div class="bar" style="grid-template-columns:26mm 1fr 13mm"><span class="lbl">two apart</span><span class="track"><span class="fill" style="display:block;width:66.7%"></span></span><span class="v">6/9</span></div>
+          <div class="bar" style="grid-template-columns:26mm 1fr 13mm"><span class="lbl">pile / stacked</span><span class="track"><span class="fill" style="display:block;width:21.4%;background:var(--warn)"></span></span><span class="v">3/14</span></div>
+          <div class="bar" style="grid-template-columns:26mm 1fr 13mm"><span class="lbl">bottle caps</span><span class="track"><span class="fill" style="display:block;width:1%;background:var(--warn)"></span></span><span class="v">0/16</span></div>
+          <div class="bar" style="grid-template-columns:26mm 1fr 13mm"><span class="lbl"><b>all</b></span><span class="track"><span class="fill" style="display:block;width:42.2%"></span></span><span class="v"><b>27/64</b></span></div>
         </div>
-      </div>
-      <div class="pts small">
-        <div class="pt"><i class="ok"></i><div><b>Dataset v2</b> (2–15 Dec): 376 demos of 12 items from 68 fixed start positions (standing, lying, caps, freestyle); 281 end lifted. 318 held-out test images fully labelled.</div></div>
-        <div class="pt"><i class="ok"></i><div><b>On the arm (ACT vs Diffusion):</b> Diffusion Policy ran jerkily (100 DDPM steps, no ensembling, ResNet from scratch) and grasped worse than ACT-DINO. Deployed: ACT-DINO on all 376 v2 demos (50 k steps); per-item trials are next.</div></div>
       </div>
     </div>
   </div>
   <!-- row 4 -->
   <div class="row">
     <div class="card">
-      <h2><span class="no">6</span>Strengths, limits, edge cases<span class="crit">where it breaks</span></h2>
-      <div class="limits">
-        <div class="pts small">
-          <div class="pt"><i class="ok"></i><div>Never guesses: doubt (&lt;0.60 conf), a rolling item or 3 failed grasps drop to the mixed bin</div></div>
-          <div class="pt"><i class="ok"></i><div>Adding a new item needs only its crops + a &lt;2 s linear-probe refit (no backbone fine-tuning)</div></div>
-          <div class="pt"><i class="ok"></i><div><b>Unseen “other” solved:</b> 98.1–100 % of 104 held-out “other” pictures kept out of recycling bins</div></div>
-          <div class="pt"><i class="risk"></i><div><b>Bare metal ≠ painted cans:</b> unseen steel hex key went to mixed (safe: 0 % into plastic, lower metal recall)</div></div>
-          <div class="pt"><i class="risk"></i><div><b>Deformed shapes &amp; foil blisters:</b> heavily crushed cans and loose handles are sometimes rejected; foil can look like metal</div></div>
-          <div class="pt"><i class="risk"></i><div>Clear plastic on the bright tray barely changes the image, so YOLO also wakes the robot</div></div>
-          <div class="pt"><i class="risk"></i><div>Fixed box geometry (12 v2 items, 35 total across v1+v2): moving a camera means recording again</div></div>
-        </div>
-        <div><img src="figures/crops_metal_grid.jpg" alt=""><div class="tiny muted" style="margin-top:1.2mm">metal items; the crushed can (top right) is the hard one</div></div>
+      <h2><span class="no">7</span>Strengths, limits, edge cases<span class="crit">where it breaks</span></h2>
+      <div class="pts">
+        <div class="pt"><i class="ok"></i><div><b>Never forced to guess:</b> doubt or 3 failed grasps → mixed bin</div></div>
+        <div class="pt"><i class="ok"></i><div><b>New item:</b> a few crops + a &lt;2 s refit</div></div>
+        <div class="pt"><i class="risk"></i><div><b>Caps: 0/16.</b> Only one cap design was in the demos</div></div>
+        <div class="pt"><i class="risk"></i><div><b>Item on item:</b> a sock on a can went to the metal bin 3×</div></div>
+        <div class="pt"><i class="risk"></i><div><b>Piles: 3/14.</b> Two items in one box → both to mixed</div></div>
+        <div class="pt"><i class="risk"></i><div><b>Look-alikes:</b> plastic in a can-like sleeve → “metal”</div></div>
+      </div>
+      <div class="fails">
+        <figure><img src="figures/fail_caps.jpg" alt=""><figcaption>3 caps: 0 picks</figcaption></figure>
+        <figure><img src="figures/fail_sock.jpg" alt=""><figcaption>sock on a can</figcaption></figure>
+        <figure><img src="figures/fail_pile.jpg" alt=""><figcaption>pile: 1 of 4</figcaption></figure>
+        <figure><img src="figures/fail_sleeve.jpg" alt=""><figcaption>sleeve → “metal”</figcaption></figure>
       </div>
     </div>
     <div class="card">
-      <h2><span class="no">7</span>Conclusions<span class="crit">take-aways</span></h2>
+      <h2><span class="no">8</span>Conclusions<span class="crit">take-aways</span></h2>
       <div class="pts">
-        <div class="pt"><i class="ok"></i><div><b>Split the task.</b> Models only see and grasp; scripted moves do the rest. Far fewer demos are needed, and a failure points at one part.</div></div>
-        <div class="pt"><i class="ok"></i><div><b>Frozen features + linear probe beat fine-tuning.</b> DINOv3 CLS + L2 linear probe reached 83.3 % on 318 never-seen items (0–0.6 % wrong bin, 98–100 % “other” kept out) with our box data alone — beating fine-tuned ViT-B even with +2.2 k Kaggle photos.</div></div>
-        <div class="pt"><i class="ok"></i><div><b>Clean data beats bigger models.</b> Auditing 29 noisy boxes let 2.5 M YOLO26n beat 32.8 M RT-DETR-L on both CV and test at 12× the speed; tight crops + CLS pooling cut wrong-bin 5×.</div></div>
+        <div class="pt"><i class="ok"></i><div><b>Split the task.</b> Models only see and grasp; every failure traces to one part.</div></div>
+        <div class="pt"><i class="ok"></i><div><b>Frozen features beat fine-tuning:</b> 83 % on unseen items with our data alone.</div></div>
+        <div class="pt"><i class="ok"></i><div><b>Safe first, efficient next:</b> 98 % of decisions safe, 61 % of items in their bin.</div></div>
+        <div class="pt"><i class="ok"></i><div><b>Clean data beats bigger models:</b> 2.5 M YOLO beat 32.8 M RT-DETR.</div></div>
       </div>
-      <div><b style="color:var(--fern)">Next:</b> per-item on-arm benchmark of 376-demo ACT-DINO, more non-can metal &amp; deformed items, Jetson edge deployment.</div>
-      <div class="takeaway"><b>Take-away:</b> let models do only what is hard to script, and give them a safe way to say “not sure”.</div>
+      <div><b style="color:var(--fern)">Next:</b> caps and multi-item boxes straight to the doors; demos of caps and piles; Jetson.</div>
+      <div class="takeaway"><b>Take-away:</b> let models do only what is hard to script, and let them say “not sure”.</div>
     </div>
   </div>
 </main>
 
 <footer>
-  Cleany · UCU AI course 2026 · built with LeRobot, YOLO26, DINOv3 ·
+  Cleany · UCU AI course 2026 · built with LeRobot, YOLO26, DINOv3 · live-run analysis: run_reports/analysis_2026-12-15_act_runs ·
   [1] EGUR-A, arXiv 2605.17818 · [2] The Imitator Game, arXiv 2608.22301 · so101-block-to-bin (GitHub) · RF-DETR vs YOLO (Roboflow) · DINOv3, arXiv 2508.10104
 </footer>
 <div class="bottombar"></div>
 </div>
 <script>
 // Fit the cards into A2: scale <main> with CSS zoom (it reflows to full width) until the page does not overflow.
-(function fit() {
+window.addEventListener('load', function fit() {
   const page = document.querySelector('.page'), main = document.querySelector('main');
   const over = () => page.scrollHeight > page.clientHeight + 1;
   let lo = 0.6, hi = 1.0;
@@ -331,7 +350,7 @@
   for (let i = 0; i < 18; i++) { const z = (lo + hi) / 2; main.style.zoom = z; if (over()) hi = z; else lo = z; }
   main.style.zoom = lo; main.style.flex = '1';
   document.documentElement.dataset.zoom = lo.toFixed(3);
-})();
+});
 </script>
 </body>
 </html>
