@@ -1,0 +1,150 @@
+{
+ "detector": "cleany-ai/setupv3_yolo_20261215_0700",
+ "conf": 0.25,
+ "objects": {
+  "c-fanta[train]": {
+   "pictures": 24,
+   "found_iou50": 24,
+   "mean_iou": 0.850753294289608,
+   "missed": 0,
+   "split": "train"
+  },
+  "c-yellow-plain[test]": {
+   "pictures": 31,
+   "found_iou50": 29,
+   "mean_iou": 0.7270791663689621,
+   "missed": 0,
+   "split": "test"
+  },
+  "empty_tray[train]": {
+   "pictures": 29,
+   "with_false_boxes": 0
+  },
+  "m-dry-shampoo[train]": {
+   "pictures": 38,
+   "found_iou50": 37,
+   "mean_iou": 0.7970671089312965,
+   "missed": 0,
+   "split": "train"
+  },
+  "m-hell-classic[train]": {
+   "pictures": 48,
+   "found_iou50": 48,
+   "mean_iou": 0.8299533545690184,
+   "missed": 0,
+   "split": "train"
+  },
+  "m-hell-peach-lemon[test]": {
+   "pictures": 46,
+   "found_iou50": 46,
+   "mean_iou": 0.8025173020179267,
+   "missed": 0,
+   "split": "test"
+  },
+  "m-hex-key-m10[test]": {
+   "pictures": 47,
+   "found_iou50": 0,
+   "mean_iou": null,
+   "missed": 0,
+   "split": "test"
+  },
+  "m-nonstop-boost[test]": {
+   "pictures": 43,
+   "found_iou50": 42,
+   "mean_iou": 0.7318142469866026,
+   "missed": 0,
+   "split": "test"
+  },
+  "o-black-type-a-type-c-cable[train]": {
+   "pictures": 7,
+   "found_iou50": 7,
+   "mean_iou": 0.8737048995773574,
+   "missed": 0,
+   "split": "train"
+  },
+  "o-cat-paw-glove[test]": {
+   "pictures": 10,
+   "found_iou50": 0,
+   "mean_iou": null,
+   "missed": 0,
+   "split": "test"
+  },
+  "o-fast-charge-cable-box[train]": {
+   "pictures": 24,
+   "found_iou50": 22,
+   "mean_iou": 0.7555651837328584,
+   "missed": 0,
+   "split": "train"
+  },
+  "o-my-cool-socks[train]": {
+   "pictures": 4,
+   "found_iou50": 4,
+   "mean_iou": 0.8522885565301158,
+   "missed": 0,
+   "split": "train"
+  },
+  "o-spiral-hair-tie[train]": {
+   "pictures": 47,
+   "found_iou50": 47,
+   "mean_iou": 0.8462981010054204,
+   "missed": 0,
+   "split": "train"
+  },
+  "o-spring-clamp[test]": {
+   "pictures": 47,
+   "found_iou50": 0,
+   "mean_iou": null,
+   "missed": 0,
+   "split": "test"
+  },
+  "o-tape-roll[test]": {
+   "pictures": 47,
+   "found_iou50": 0,
+   "mean_iou": null,
+   "missed": 0,
+   "split": "test"
+  },
+  "o-usb-fan[train]": {
+   "pictures": 20,
+   "found_iou50": 18,
+   "mean_iou": 0.7629728143163019,
+   "missed": 0,
+   "split": "train"
+  },
+  "o-yellow-ball[train]": {
+   "pictures": 21,
+   "found_iou50": 20,
+   "mean_iou": 0.8239657170425254,
+   "missed": 0,
+   "split": "train"
+  },
+  "p-1886[test]": {
+   "pictures": 47,
+   "found_iou50": 43,
+   "mean_iou": 0.754665150059043,
+   "missed": 0,
+   "split": "test"
+  },
+  "p-baking-powder[train]": {
+   "pictures": 49,
+   "found_iou50": 49,
+   "mean_iou": 0.8414075014979829,
+   "missed": 0,
+   "split": "train"
+  },
+  "p-blue-label[train]": {
+   "pictures": 48,
+   "found_iou50": 45,
+   "mean_iou": 0.8052299720926288,
+   "missed": 0,
+   "split": "train"
+  },
+  "p-keratine-lpp-shampoo[train]": {
+   "pictures": 48,
+   "found_iou50": 48,
+   "mean_iou": 0.8022485933188493,
+   "missed": 0,
+   "split": "train"
+  }
+ }
+}
