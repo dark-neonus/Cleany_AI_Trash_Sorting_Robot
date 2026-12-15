@@ -141,7 +141,9 @@ def evaluate_classifier(dataset: Path, objects: dict, yolo_path: str, device: st
         r["kind"] = kind
         per_object[r["item"]][kind] += 1
     return {"pictures": results, "per_object": dict(per_object), "no_box": dict(no_box),
-            "max_distance": config["classifier"]["max_distance"], "backbone": classifier.embedder.backbone}
+            "max_distance": config["classifier"]["max_distance"], "backbone": classifier.embedder.backbone,
+            "probe": classifier.gallery.probe_weights is not None,
+            "min_confidence": classifier.min_confidence or classifier.gallery.probe_threshold or 0.60}
 
 
 def validate_detector(dataset: Path, weights: str, device: str, single_cls: bool = False) -> dict | None:
@@ -492,7 +494,9 @@ def draw_classifier(fig, spec, d):
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)
     ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=3, fontsize=14, frameon=False)
-    notes = [f"rule: nearest {3} gallery crops, other if farther than {cls['max_distance']}",
+    rule = (f"rule: DINO linear probe, other if the top class is below {cls['min_confidence']:.2f}" if cls.get("probe")
+            else f"rule: nearest {3} gallery crops, other if farther than {cls['max_distance']}")
+    notes = [rule,
              "how to grade it is not decided: the three shares are shown, no single score"]
     if cls["no_box"]:
         notes.append("no YOLO box found (counted as sent to other): " +

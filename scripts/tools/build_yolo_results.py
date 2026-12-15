@@ -85,6 +85,11 @@ def sheet(title, subtitle, tiles, columns):
     return np.vstack([head, grid])
 
 
+def fmt_iou(value: float | None) -> str:
+    """Mean IoU for a caption; '-' for an object without label boxes (nothing to score)."""
+    return "-" if value is None else f"{value:.2f}"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dataset", default="pick_v2")
@@ -135,7 +140,7 @@ def main():
             stats = {"pictures": len(rows), "found_iou50": found, "mean_iou": float(np.mean(scores)) if scores else None,
                      "missed": sum(s < 0.1 for s in scores), "split": split}
             subtitle = (f"{split} object, {len(rows)} pictures, found (IoU>=0.5) {found}/{len(scores)} "
-                        f"= {100 * found / max(len(scores), 1):.0f}%, mean IoU {stats['mean_iou']:.2f}, "
+                        f"= {100 * found / max(len(scores), 1):.0f}%, mean IoU {fmt_iou(stats['mean_iou'])}, "
                         f"detector {name.split('/')[-1]}")
         summary[f"{obj}[{split}]"] = stats
         cv2.imwrite(str(args.out / f"yolo_{obj}.png"), sheet(f"{obj}", subtitle, [r[0] for r in rows], args.columns))
@@ -148,7 +153,7 @@ def main():
         y = 100 + 44 * i
         text = (f"{key:34s} {s['pictures']:3d} pictures   " +
                 (f"{s['with_false_boxes']} with false boxes" if "with_false_boxes" in s else
-                 f"found {s['found_iou50']}/{s['pictures']}   mean IoU {s['mean_iou']:.2f}   missed {s['missed']}"))
+                 f"found {s['found_iou50']}/{s['pictures']}   mean IoU {fmt_iou(s['mean_iou'])}   missed {s['missed']}"))
         cv2.putText(index, text, (16, y), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (30, 30, 30), 1, cv2.LINE_AA)
     cv2.imwrite(str(args.out / "yolo_index.png"), index)
     print(f"Wrote sheets to {args.out}")
