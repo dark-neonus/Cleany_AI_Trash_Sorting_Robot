@@ -42,6 +42,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "scripts" / "common"))
 PICTURE_POSITION = "l17"  # centre arm up: lying in the centre, top toward the top of the picture
 CLASS_COLOR = {"metal": "#3c8dde", "plastic": "#3fae49", "other": "#8a8a8a"}
 RIGHT, OTHER, WRONG = "#2e9d57", "#e0a526", "#d64545"
+TILES_PER_ROW = 6  # object pictures per row on each side (train, test); more objects start a new row
 
 
 # ---------------------------------------------------------------- data
@@ -302,9 +303,10 @@ def draw(figure_data: dict, out: Path):
 
     d = figure_data
     plt.rcParams.update({"font.family": "DejaVu Sans", "axes.edgecolor": "#444", "text.color": "#1d1d1f"})
-    fig = plt.figure(figsize=(30, 29), dpi=100, facecolor="white")
-    grid = GridSpec(5, 1, figure=fig, height_ratios=[1.6, 3.6, 3.9, 6.4, 11.5], hspace=0.12, left=0.025, right=0.975,
-                    top=0.98, bottom=0.03)
+    rows = tile_rows(d)
+    fig = plt.figure(figsize=(30, 29 + (rows - 1) * 3.4), dpi=100, facecolor="white")
+    grid = GridSpec(5, 1, figure=fig, height_ratios=[1.6, 3.6, 3.9, 6.4 + (rows - 1) * 3.2, 11.5], hspace=0.12,
+                    left=0.025, right=0.975, top=0.98, bottom=0.03)
 
     # --- title
     ax = fig.add_subplot(grid[0])
@@ -351,17 +353,14 @@ def draw(figure_data: dict, out: Path):
 
     # --- objects
     draw_stats(fig, grid[2], d["stats"])
-    counts_per_side = [max(len(d["ids"][sp]), 1) for sp in ("train", "test")]
-    objects_grid = grid[3].subgridspec(1, 2, width_ratios=counts_per_side, wspace=0.08)
-    for side, (split, columns) in enumerate((("train", counts_per_side[0]), ("test", counts_per_side[1]))):
+    objects_grid = grid[3].subgridspec(1, 2, wspace=0.08)
+    for side, split in enumerate(("train", "test")):
         ids = d["ids"][split]
-        rows = 1
-        cell = objects_grid[side].subgridspec(rows + 1, columns, height_ratios=[0.9] + [1] * rows,
+        cell = objects_grid[side].subgridspec(rows + 1, TILES_PER_ROW, height_ratios=[0.9] + [1] * rows,
                                               hspace=0.42, wspace=0.1)
         head = fig.add_subplot(cell[0, :])
         head.axis("off")
         label = "TRAIN objects" if split == "train" else "TEST objects (held out)"
-        recorded = d["recorded"]
         head.set_xlim(0, 1)
         head.set_ylim(0, 1)
         head.text(0, 0.72, f"{label}: {len(ids)}", fontsize=28, fontweight="bold", va="center")
@@ -372,7 +371,7 @@ def draw(figure_data: dict, out: Path):
             head.add_patch(plt.Rectangle((0.0 + k * 0.17, 0.0), 0.02, 0.1, color=CLASS_COLOR[cls_name], clip_on=False))
             head.text(0.025 + k * 0.17, 0.05, cls_name, fontsize=13, va="center")
         for n, item_id in enumerate(ids):
-            draw_tile(fig.add_subplot(cell[1 + n // columns, n % columns]), d, item_id, 15)
+            draw_tile(fig.add_subplot(cell[1 + n // TILES_PER_ROW, n % TILES_PER_ROW]), d, item_id, 15)
     # --- results
     results = grid[4].subgridspec(1, 2, width_ratios=[1.35, 1], wspace=0.12)
     draw_classifier(fig, results[0], d)
@@ -381,6 +380,12 @@ def draw(figure_data: dict, out: Path):
     fig.savefig(out, dpi=100, facecolor="white")
     plt.close(fig)
     print(f"Saved {out}")
+
+
+def tile_rows(d: dict) -> int:
+    """Rows of object pictures: the side (train or test) with the most objects decides, so both sides share one
+    tile size and their rows line up."""
+    return max(1, *(-(-len(d["ids"][split]) // TILES_PER_ROW) for split in ("train", "test")))
 
 
 def wrap_name(item_id: str, width: int = 13) -> str:
@@ -552,9 +557,13 @@ def draw_compact(d: dict, out: Path):
     from matplotlib.gridspec import GridSpec
 
     plt.rcParams.update({"font.family": "DejaVu Sans", "text.color": "#1d1d1f"})
-    fig = plt.figure(figsize=(30, 18.5), dpi=100, facecolor="white")
-    grid = GridSpec(4, 1, figure=fig, height_ratios=[1.1, 2.3, 4.6, 4.2], hspace=0.12, left=0.025, right=0.975,
-                    top=0.975, bottom=0.03)
+    rows = tile_rows(d)
+    # the classifier lists one line per test object below its totals: the section reaches down as far as the list
+    listed = len([i for i in d["ids"]["test"] if d["classifier"] and i in d["classifier"]["per_object"]])
+    bottom = min(0.0, 0.27 - (listed - 1) * 0.075 - 0.05)
+    fig = plt.figure(figsize=(30, 18.5 + (rows - 1) * 3.6 - bottom * 4.2 * 1.52), dpi=100, facecolor="white")
+    grid = GridSpec(4, 1, figure=fig, height_ratios=[1.1, 2.3, 4.6 + (rows - 1) * 2.4, 4.2 * (1 - bottom)], hspace=0.12,
+                    left=0.025, right=0.975, top=0.975, bottom=0.03)
     c = d["counts"]
     ax = fig.add_subplot(grid[0])
     ax.axis("off")
@@ -585,23 +594,23 @@ def draw_compact(d: dict, out: Path):
                 wrap=True)
 
     # objects
-    counts_per_side = [max(len(d["ids"][sp]), 1) for sp in ("train", "test")]
-    objects = grid[2].subgridspec(1, 2, width_ratios=counts_per_side, wspace=0.08)
+    objects = grid[2].subgridspec(1, 2, wspace=0.08)
     for side, split in enumerate(("train", "test")):
-        cell = objects[side].subgridspec(2, counts_per_side[side], height_ratios=[0.22, 1], hspace=0.25, wspace=0.1)
+        cell = objects[side].subgridspec(rows + 1, TILES_PER_ROW, height_ratios=[0.22] + [1] * rows, hspace=0.25,
+                                         wspace=0.1)
         head = fig.add_subplot(cell[0, :])
         head.axis("off")
         head.text(0, 0.4, f"{split.upper()} objects: {len(d['ids'][split])}", fontsize=32, fontweight="bold",
                   va="center")
         for n, item_id in enumerate(d["ids"][split]):
-            draw_tile(fig.add_subplot(cell[1, n]), d, item_id, 20)
+            draw_tile(fig.add_subplot(cell[1 + n // TILES_PER_ROW, n % TILES_PER_ROW]), d, item_id, 20)
 
     # performance
     perf = grid[3].subgridspec(1, 2, width_ratios=[1, 1], wspace=0.06)
     ax = fig.add_subplot(perf[0])
     ax.axis("off")
     ax.set_xlim(0, 1)
-    ax.set_ylim(0, 1)
+    ax.set_ylim(bottom, 1)
     ax.text(0, 0.95, "DINO classifier, test pictures", fontsize=30, fontweight="bold", va="center")
     cls = d["classifier"]
     if cls:
@@ -622,7 +631,7 @@ def draw_compact(d: dict, out: Path):
     ax = fig.add_subplot(perf[1])
     ax.axis("off")
     ax.set_xlim(0, 1)
-    ax.set_ylim(0, 1)
+    ax.set_ylim(bottom, 1)
     ax.text(0, 0.95, "YOLO detector", fontsize=30, fontweight="bold", va="center")
     names = ["precision", "recall", "mAP50", "mAP75", "mAP50-95"]
     xs = [0.43 + 0.13 * i for i in range(len(names))]
